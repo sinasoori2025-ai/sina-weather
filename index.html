@@ -2204,11 +2204,11 @@
           const p1 = Math.sin(xNorm * Math.PI * 2.3 + 0.4) * 0.085;
           const p2 = Math.cos(xNorm * Math.PI * 5.1 - 0.8) * 0.048;
           const p3 = Math.sin(xNorm * Math.PI * 11.0 + 1.2) * 0.018;
-          return H * (0.33 - p1 - p2 - p3);
+          return H * (0.305 - p1 * 0.92 - p2 * 0.88 - p3 * 0.82);
         } else {
           const p1 = Math.cos(xNorm * Math.PI * 2.8 - 0.3) * 0.062;
           const p2 = Math.sin(xNorm * Math.PI * 6.4 + 0.9) * 0.032;
-          return H * (0.41 - p1 - p2);
+          return H * (0.385 - p1 * 0.88 - p2 * 0.86);
         }
       }
 
@@ -2245,35 +2245,23 @@
           });
         }
 
-        for (let i = 0; i < 11; i++) {
+        for (let i = 0; i < 17; i++) {
           clouds.push({
-            x: (i / 11) * (W + 360) - 180,
+            x: (i / 17) * (W + 420) - 210,
             y: H * (0.08 + seededRand(i * 11 + 5) * 0.22),
             scale: 0.65 + seededRand(i * 11 + 6) * 0.85,
-            speed: 0.18 + seededRand(i * 11 + 7) * 0.28,
-            puffs: Array.from({ length: 6 }, (_, k) => ({
-              dx: (k - 2.5) * 34 + (seededRand(i * 31 + k) - 0.5) * 16,
+            speed: 0.10 + seededRand(i * 11 + 7) * 0.16,
+            puffs: Array.from({ length: 9 }, (_, k) => ({
+              dx: (k - 4) * 28 + (seededRand(i * 31 + k) - 0.5) * 16,
               dy: (seededRand(i * 41 + k) - 0.5) * 16,
               r: 26 + seededRand(i * 51 + k) * 24
             }))
           });
         }
 
-        const towerCount = Math.max(12, Math.floor(W / 75));
-        for (let i = 0; i < towerCount; i++) {
-          const xNorm = (i + 0.3) / towerCount;
-          const baseH = H * (0.07 + seededRand(i * 19 + 2) * 0.11);
-          const w = 22 + seededRand(i * 19 + 3) * 26;
-          skyscrapers.push({
-            x: xNorm * W,
-            y: H * 0.57,
-            w,
-            h: baseH,
-            litSeed: i * 17
-          });
-        }
+        // Downtown skyline removed: keep the mountain-and-forest horizon open.
 
-        const totalPines = 265;
+        const totalPines = 300;
         for (let i = 0; i < totalPines; i++) {
           const r1 = seededRand(i * 13 + 1);
           const r2 = seededRand(i * 13 + 2);
@@ -2291,18 +2279,20 @@
           } else if (i < 195) {
             depthBand = 1;
             baseY = getFoothillY(xNorm, 0) + r2 * H * 0.08;
-            height = H * (0.055 + r3 * 0.042);
-            width = height * 0.44;
+            height = H * (0.105 + r3 * 0.075);
+            width = height * 0.39;
           } else if (i < 240) {
             depthBand = 2;
             baseY = getFoothillY(xNorm, 1) + r2 * H * 0.085;
-            height = H * (0.075 + r3 * 0.048);
-            width = height * 0.45;
+            // Tall mature Canadian pines form a clearly visible wall behind the houses.
+            height = H * (0.315 + r3 * 0.115);
+            width = height * (0.30 + r1 * 0.055);
           } else {
             depthBand = 3;
             baseY = H * (0.71 + r2 * 0.095);
-            height = H * (0.105 + r3 * 0.055);
-            width = height * 0.45;
+            // Large nearer evergreens; their tops should tower well above the rooftops.
+            height = H * (0.245 + r3 * 0.105);
+            width = height * (0.31 + r1 * 0.06);
           }
 
           pineTrees.push({
@@ -2311,7 +2301,7 @@
             height,
             width,
             depthBand,
-            tiers: 5 + Math.floor(r3 * 3),
+            tiers: 8 + Math.floor(r3 * 4),
             hueShift: (r1 - 0.5) * 14,
             flex: 0.55 + r2 * 0.55,
             phase: r3 * Math.PI * 2
@@ -2338,12 +2328,13 @@
           villas.push({
             x,
             y,
-            w: isTwoStory ? 86 : 70,
-            h: isTwoStory ? 60 : 44,
+            w: isTwoStory ? 104 : 88,
+            h: isTwoStory ? 70 : 54,
             isTwoStory,
             roofColor: i % 3 === 0 ? '#5c2d26' : i % 3 === 1 ? '#334155' : '#4a3525',
             wallColor: i % 2 === 0 ? '#ebe4d8' : '#d8cebc',
             hasChimney: true,
+            facadeSeed: seededRand(i * 211 + 9),
             hasYardCar: i % 2 === 0,
             yardCarColor: yardCarColors[i % yardCarColors.length],
             hasGardener: i < 4,
@@ -2353,7 +2344,7 @@
           });
         }
 
-        const mapleCount = Math.max(7, Math.min(12, Math.floor(W / 125)));
+        const mapleCount = 25;
         for (let i = 0; i < mapleCount; i++) {
           const xNorm = (i + 0.45) / mapleCount + (seededRand(i * 37 + 1) - 0.5) * 0.045;
           const x = xNorm * W;
@@ -2427,17 +2418,24 @@
         const isRushHour =
           (state.localHourDecimal >= 7.5 && state.localHourDecimal <= 9.8) ||
           (state.localHourDecimal >= 16.5 && state.localHourDecimal <= 19.5);
-        const carCount = isRushHour ? 12 : 8;
-        const carColors = ['#e2e8f0', '#1e293b', '#991b1b', '#1d4ed8', '#cbd5e1', '#374151', '#0ea5e9', '#d97706'];
-        for (let i = 0; i < carCount; i++) {
+        // Calm, evenly spaced mixed traffic: cars, buses, delivery trucks and motorcycles.
+        // Speeds are intentionally restrained so vehicles never look like racing sprites.
+        const trafficCount = Math.max(5, Math.min(isRushHour ? 16 : 12, Math.floor(W / 112)));
+        const carColors = ['#e8edf2', '#64748b', '#b84b45', '#4776a8', '#c7d0d8', '#3d596d', '#d5a34d', '#71917c', '#f0eee7'];
+        const trafficTypes = ['car', 'car', 'car', 'car', 'bus', 'truck', 'car', 'motorcycle'];
+        for (let i = 0; i < trafficCount; i++) {
           const dir = i % 2 === 0 ? 1 : -1;
+          const type = trafficTypes[i % trafficTypes.length];
+          const dims = type === 'bus' ? [82, 23] : type === 'truck' ? [68, 22] : type === 'motorcycle' ? [30, 13] : [46, 16];
           vehicles.push({
-            x: (i / carCount) * W,
+            x: (i / trafficCount) * W + (seededRand(i * 83 + 2) - 0.5) * 34,
             dir,
-            speed: (1.45 + seededRand(i * 43) * 1.15) * dir,
-            color: carColors[i % carColors.length],
-            w: 46,
-            h: 16
+            speed: (type === 'motorcycle' ? 0.91 : type === 'bus' ? 0.61 : type === 'truck' ? 0.55 : 0.66) * (0.90 + seededRand(i * 43) * 0.24) * dir,
+            type,
+            color: type === 'bus' ? ['#d7a83e', '#3f7893', '#e2e8ef'][i % 3] : carColors[i % carColors.length],
+            w: dims[0],
+            h: dims[1],
+            wheelPhase: seededRand(i * 97) * Math.PI * 2
           });
         }
 
@@ -2585,7 +2583,7 @@
         const day = getDaylightFactor();
         const cond = state.sceneCondition;
         const windSpeedFactor = 0.4 + state.windSpeedKmh / 18;
-        const activeCount = cond === 'clear' ? 4 : cond === 'cloudy' ? 8 : clouds.length;
+        const activeCount = cond === 'clear' ? 8 : cond === 'cloudy' ? 13 : clouds.length;
 
         for (let i = 0; i < activeCount; i++) {
           const c = clouds[i];
@@ -2706,8 +2704,29 @@
       function drawSkyline() {
         const day = getDaylightFactor();
         skyscrapers.forEach((b) => {
-          ctx.fillStyle = day > 0.35 ? 'rgba(42, 60, 82, 0.78)' : 'rgba(13, 22, 38, 0.92)';
-          ctx.fillRect(b.x, b.y - b.h, b.w, b.h);
+          const topY = b.y - b.h;
+          const tone = b.glassTone || 0.5;
+          ctx.fillStyle = day > 0.35
+            ? `rgba(${34 + tone * 18}, ${53 + tone * 22}, ${75 + tone * 28}, 0.88)`
+            : 'rgba(10, 20, 36, 0.96)';
+          ctx.fillRect(b.x, topY, b.w, b.h);
+          // Individual crowns and glass mullions add a recognisable downtown silhouette.
+          if (b.crown === 0) {
+            ctx.fillRect(b.x + b.w * 0.38, topY - 8, b.w * 0.24, 8);
+            ctx.fillRect(b.x + b.w * 0.47, topY - 15, b.w * 0.06, 8);
+          } else if (b.crown === 1) {
+            ctx.beginPath(); ctx.moveTo(b.x, topY + 5); ctx.lineTo(b.x + b.w / 2, topY - 9);
+            ctx.lineTo(b.x + b.w, topY + 5); ctx.closePath(); ctx.fill();
+          } else if (b.crown === 2) {
+            ctx.fillRect(b.x + 3, topY - 5, b.w - 6, 5);
+          }
+          ctx.strokeStyle = day > 0.35 ? 'rgba(185,220,242,0.22)' : 'rgba(130,170,205,0.13)';
+          ctx.lineWidth = 0.8;
+          for (let gx = b.x + 4; gx < b.x + b.w - 2; gx += 7) {
+            ctx.beginPath(); ctx.moveTo(gx, topY + 2); ctx.lineTo(gx, b.y - 2); ctx.stroke();
+          }
+          ctx.fillStyle = day > 0.35 ? 'rgba(177,210,231,0.13)' : 'rgba(100,145,180,0.11)';
+          ctx.fillRect(b.x + 2, topY + 3, Math.max(2, b.w * 0.12), b.h - 6);
 
           if (day < 0.55) {
             ctx.fillStyle = 'rgba(255, 218, 125, 0.48)';
@@ -2908,6 +2927,14 @@
 
           ctx.fillStyle = day > 0.35 ? v.wallColor : '#4c566a';
           ctx.fillRect(left, top, v.w, v.h);
+          // Fine facade trim, corner boards, foundation and siding courses.
+          ctx.fillStyle = day > 0.35 ? 'rgba(255,250,235,0.58)' : 'rgba(210,220,235,0.16)';
+          ctx.fillRect(left + 3, top + 3, 3, v.h - 6);
+          ctx.fillRect(left + v.w - 6, top + 3, 3, v.h - 6);
+          ctx.fillStyle = day > 0.35 ? 'rgba(92,72,56,0.22)' : 'rgba(5,12,24,0.28)';
+          for (let course = 1; course <= 4; course++) ctx.fillRect(left + 7, top + course * 10, v.w - 14, 0.8);
+          ctx.fillStyle = day > 0.35 ? '#b9a58c' : '#303b4c';
+          ctx.fillRect(left - 2, top + v.h - 4, v.w + 4, 4);
 
           if (v.hasChimney) {
             const cx = left + v.w * 0.74;
@@ -2957,6 +2984,10 @@
               const isLit = day < 0.55 || seededRand(v.seed + r * 7 + c) > 0.65;
               ctx.fillStyle = isLit ? 'rgba(255, 214, 110, 0.92)' : 'rgba(45, 65, 90, 0.75)';
               ctx.fillRect(wx, wy, 12, 13);
+              ctx.strokeStyle = day > 0.35 ? 'rgba(73,83,94,0.9)' : 'rgba(12,20,34,0.9)';
+              ctx.lineWidth = 1.2; ctx.strokeRect(wx, wy, 12, 13);
+              ctx.fillStyle = 'rgba(55,75,96,0.75)';
+              ctx.fillRect(wx + 5.5, wy, 1, 13); ctx.fillRect(wx, wy + 6, 12, 1);
             }
           }
         });
@@ -3079,6 +3110,27 @@
         ctx.fillStyle = roadGrad;
         ctx.fillRect(0, roadTop, W, roadBottom - roadTop);
 
+        // Snow covers the street while compressed twin tire paths remain visible.
+        if (snow > 0.34 && state.wetness < 0.35) {
+          const cover = Math.min(0.94, (snow - 0.25) * 1.25);
+          ctx.fillStyle = day > 0.35
+            ? `rgba(235,243,250,${cover})`
+            : `rgba(154,171,190,${cover * 0.78})`;
+          ctx.fillRect(0, roadTop + 2, W, roadBottom - roadTop - 4);
+          const trackY1 = roadTop + (roadBottom - roadTop) * 0.34;
+          const trackY2 = roadTop + (roadBottom - roadTop) * 0.68;
+          ctx.fillStyle = day > 0.35 ? 'rgba(104,119,135,0.62)' : 'rgba(48,62,78,0.72)';
+          ctx.fillRect(0, trackY1, W, 5.5);
+          ctx.fillRect(0, trackY2, W, 5.5);
+          ctx.fillStyle = day > 0.35 ? 'rgba(255,255,255,0.56)' : 'rgba(222,232,242,0.22)';
+          ctx.fillRect(0, trackY1 - 2, W, 1.2);
+          ctx.fillRect(0, trackY2 - 2, W, 1.2);
+          ctx.fillStyle = day > 0.35 ? 'rgba(250,253,255,0.72)' : 'rgba(200,215,230,0.36)';
+          ctx.fillRect(0, roadTop + 7, W, 4);
+          ctx.fillRect(0, roadBottom - 9, W, 6);
+          ctx.fillRect(0, trackY1 + 7, W, 3);
+        }
+
         ctx.fillStyle = snow > 0.25
           ? (day > 0.35 ? '#e4edf7' : '#8595a8')
           : (day > 0.35 ? '#2d5a36' : '#102418');
@@ -3150,46 +3202,70 @@
 
         vehicles.forEach((car) => {
           car.x += car.speed * (dt * 60);
-          if (car.dir > 0 && car.x > W + 80) car.x = -80;
-          if (car.dir < 0 && car.x < -80) car.x = W + 80;
+          if (car.dir > 0 && car.x > W + car.w + 30) car.x = -car.w - 30;
+          if (car.dir < 0 && car.x < -car.w - 30) car.x = W + car.w + 30;
 
           const laneY = car.dir > 0 ? midY + 9 : midY - 12;
-
-          if (day < 0.7 || state.sceneCondition !== 'clear') {
+          const bodyY = laneY - (car.type === 'motorcycle' ? 1 : 0);
+          const night = day < 0.7 || state.sceneCondition !== 'clear';
+          if (night) {
             const beamX = car.dir > 0 ? car.x + car.w : car.x;
-            const beamDir = car.dir;
-            const beamGrad = ctx.createLinearGradient(beamX, laneY, beamX + beamDir * 95, laneY);
-            beamGrad.addColorStop(0, 'rgba(255, 248, 205, 0.42)');
-            beamGrad.addColorStop(1, 'rgba(255, 248, 205, 0)');
+            const beamGrad = ctx.createLinearGradient(beamX, laneY, beamX + car.dir * 66, laneY);
+            beamGrad.addColorStop(0, 'rgba(255, 244, 190, 0.28)');
+            beamGrad.addColorStop(1, 'rgba(255, 244, 190, 0)');
             ctx.fillStyle = beamGrad;
+            ctx.beginPath(); ctx.moveTo(beamX, laneY + 4);
+            ctx.lineTo(beamX + car.dir * 66, laneY - 8);
+            ctx.lineTo(beamX + car.dir * 66, laneY + 15); ctx.closePath(); ctx.fill();
+          }
+
+          if (car.type === 'motorcycle') {
+            // Two wheels, frame, rider body, helmet and a small headlamp.
+            ctx.strokeStyle = '#101820'; ctx.lineWidth = 2.2;
             ctx.beginPath();
-            ctx.moveTo(beamX, laneY + 4);
-            ctx.lineTo(beamX + beamDir * 95, laneY - 10);
-            ctx.lineTo(beamX + beamDir * 95, laneY + 18);
-            ctx.closePath();
-            ctx.fill();
+            ctx.arc(car.x + 6, bodyY + 10, 4.1, 0, Math.PI * 2);
+            ctx.arc(car.x + car.w - 5, bodyY + 10, 4.1, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = '#d7e1e8'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(car.x + 6, bodyY + 10); ctx.lineTo(car.x + 15, bodyY + 4); ctx.lineTo(car.x + 24, bodyY + 10); ctx.lineTo(car.x + 6, bodyY + 10); ctx.stroke();
+            ctx.fillStyle = '#263f58'; ctx.beginPath(); ctx.roundRect(car.x + 12, bodyY - 3, 9, 9, 3); ctx.fill();
+            ctx.fillStyle = '#d8b28a'; ctx.beginPath(); ctx.arc(car.x + 18, bodyY - 6, 3.1, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#f7e7a5'; ctx.beginPath(); ctx.arc(car.dir > 0 ? car.x + car.w : car.x, bodyY + 3, 2, 0, Math.PI * 2); ctx.fill();
+            return;
           }
 
+          // Vehicle body with subtle highlight, windows, bumpers and wheel hubs.
           ctx.fillStyle = car.color;
-          ctx.beginPath();
-          ctx.roundRect(car.x, laneY, car.w, car.h, 5);
-          ctx.fill();
-
-          ctx.fillStyle = day > 0.35 ? '#94a3b8' : '#334155';
-          ctx.beginPath();
-          ctx.roundRect(car.x + 9, laneY - 7, car.w - 18, 8, 4);
-          ctx.fill();
-
-          if (snow > 0.15) {
-            ctx.fillStyle = 'rgba(245, 250, 255, 0.85)';
-            ctx.fillRect(car.x + 10, laneY - 8.5, car.w - 20, 2.2);
+          ctx.beginPath(); ctx.roundRect(car.x, bodyY, car.w, car.h, car.type === 'bus' ? 5 : 4); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.23)';
+          ctx.fillRect(car.x + 4, bodyY + 2, car.w - 8, 2);
+          if (car.type === 'bus') {
+            ctx.fillStyle = '#b9d5df';
+            for (let wi = 0; wi < 6; wi++) ctx.fillRect(car.x + 7 + wi * 11, bodyY + 4, 8, 8);
+            ctx.fillStyle = '#f5d16b'; ctx.fillRect(car.x + 4, bodyY + car.h - 5, car.w - 8, 2);
+            ctx.fillStyle = '#f8e7a4'; ctx.fillRect(car.dir > 0 ? car.x + car.w - 3 : car.x, bodyY + 5, 3, 4);
+            ctx.fillStyle = '#253343'; ctx.fillRect(car.x + 8, bodyY + car.h - 1, car.w - 16, 3);
+          } else if (car.type === 'truck') {
+            ctx.fillStyle = '#d7e0e7'; ctx.fillRect(car.x + (car.dir > 0 ? 4 : 22), bodyY - 7, car.w - 27, 7);
+            ctx.fillStyle = '#8ea1ad'; ctx.fillRect(car.x + (car.dir > 0 ? 6 : 24), bodyY - 5, car.w - 31, 3);
+            ctx.fillStyle = '#a9c8d8'; ctx.fillRect(car.dir > 0 ? car.x + car.w - 18 : car.x + 4, bodyY + 3, 12, 8);
+          } else {
+            ctx.fillStyle = '#a9c6d8';
+            ctx.beginPath(); ctx.roundRect(car.x + 9, bodyY - 7, car.w - 18, 8, 3); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(car.x + 12, bodyY - 6, (car.w - 24) / 2, 1.5);
           }
-
-          ctx.fillStyle = '#090d16';
+          ctx.fillStyle = '#101820';
+          const wheelY = bodyY + car.h - 1;
+          const wheelR = car.type === 'bus' || car.type === 'truck' ? 5 : 4.2;
           ctx.beginPath();
-          ctx.arc(car.x + 11, laneY + car.h, 4.2, 0, Math.PI * 2);
-          ctx.arc(car.x + car.w - 11, laneY + car.h, 4.2, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc(car.x + 12, wheelY, wheelR, 0, Math.PI * 2);
+          ctx.arc(car.x + car.w - 12, wheelY, wheelR, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#9aa7b2'; ctx.beginPath();
+          ctx.arc(car.x + 12, wheelY, 1.7, 0, Math.PI * 2);
+          ctx.arc(car.x + car.w - 12, wheelY, 1.7, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = night ? '#fff0b3' : '#fff8dc';
+          ctx.fillRect(car.dir > 0 ? car.x + car.w - 3 : car.x, bodyY + 4, 3, 3);
+          ctx.fillStyle = '#f87171';
+          ctx.fillRect(car.dir > 0 ? car.x : car.x + car.w - 2, bodyY + 5, 2, 3);
         });
       }
 
@@ -3642,18 +3718,13 @@
         drawSkyAndCelestial(timeSec);
         drawClouds(dt);
         drawMountains();
-        drawSkyline();
         drawRollingHills();
 
+        // The tall Canadian evergreen forest is behind the houses and rises above their roofs.
         for (let i = 0; i < pineTrees.length; i++) {
-          if (pineTrees[i].depthBand <= 1) drawPineTree(pineTrees[i], timeSec);
+          drawPineTree(pineTrees[i], timeSec);
         }
-
         drawVillas(timeSec);
-
-        for (let i = 0; i < pineTrees.length; i++) {
-          if (pineTrees[i].depthBand >= 2) drawPineTree(pineTrees[i], timeSec);
-        }
 
         for (let i = 0; i < mapleTrees.length; i++) {
           drawMapleTree(mapleTrees[i], timeSec);
