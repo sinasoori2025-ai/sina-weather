@@ -580,6 +580,87 @@ button:focus-visible,input:focus-visible{
 .outdoor-overall strong{display:block;font-size:17px;margin-bottom:6px}
 .outdoor-overall p{font-size:11px;color:var(--muted);line-height:1.7}
 
+/* MOUNTAIN CLIMBING ANIMATED STAGE & TEMPERATURE */
+
+.mountain-stage-box{
+  position:relative;
+  width:100%;
+  height:230px;
+  border-radius:18px;
+  overflow:hidden;
+  border:1px solid var(--border);
+  margin:14px 0 16px;
+  background:linear-gradient(180deg,#26374d 0%,#3c5673 55%,#5a728a 100%);
+  isolation:isolate;
+}
+
+#mountainCanvas{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  display:block;
+  z-index:1;
+}
+
+.mountain-temp-overlay{
+  position:absolute;
+  top:14px;
+  left:16px;
+  z-index:3;
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+  padding:10px 15px;
+  border-radius:15px;
+  background:rgba(12,15,20,.58);
+  backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.14);
+}
+
+.mountain-temp-overlay .m-temp{
+  font-size:32px;
+  font-weight:700;
+  letter-spacing:-1.5px;
+  color:#fff;
+}
+
+.mountain-temp-overlay .m-meta{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+
+.mountain-temp-overlay .m-label{
+  font-size:9px;
+  text-transform:uppercase;
+  letter-spacing:.08em;
+  color:var(--accent);
+  font-weight:700;
+}
+
+.mountain-temp-overlay .m-cond{
+  font-size:11px;
+  color:#e2e6ec;
+}
+
+.mountain-reaction-badge{
+  position:absolute;
+  top:14px;
+  right:16px;
+  z-index:3;
+  max-width:52%;
+  padding:8px 13px;
+  border-radius:14px;
+  background:rgba(12,15,20,.62);
+  backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.14);
+  font-size:10px;
+  line-height:1.5;
+  color:#f5d08a;
+  font-weight:600;
+}
+
 .mountain-search{display:flex;gap:9px;margin:15px 0}
 .mountain-search input{
   flex:1;min-width:0;
@@ -721,6 +802,8 @@ button:focus-visible,input:focus-visible{
   .activity-details{grid-template-columns:1fr}
   .mountain-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .mountain-search button{padding:0 12px}
+  .mountain-stage-box{height:200px}
+  .mountain-reaction-badge{display:none}
 }
 
 @media(prefers-reduced-motion:reduce){
@@ -1310,6 +1393,20 @@ button:focus-visible,input:focus-visible{
     <button id="mountainSearchButton">Search</button>
   </div>
 
+  <div class="mountain-stage-box" id="mountainStageBox">
+    <canvas id="mountainCanvas"></canvas>
+    <div class="mountain-temp-overlay">
+      <div class="m-temp" id="mountainTemp">--°</div>
+      <div class="m-meta">
+        <span class="m-label">Mountain Temp</span>
+        <span class="m-cond" id="mountainCondLabel">Awaiting climb</span>
+      </div>
+    </div>
+    <div class="mountain-reaction-badge" id="mountainFamilyReaction">
+      Family climbing trail & reacting to mountain weather...
+    </div>
+  </div>
+
   <div class="mountain-heading">
     <h3 id="mountainName">Mountain Conditions</h3>
     <span id="mountainDate">Live forecast</span>
@@ -1432,17 +1529,21 @@ function getWeather(code){
 }
 
 /* =====================================================
-   ULTRA-REALISTIC BOTANICAL & WEATHER ENGINE
-   - Individual detailed Maple (5-lobed) & Chinar leaves
-   - Curved natural branches with smooth organic bends
-   - Seasonal & Temperature leaf lifecycle:
-       > 15°C : Lush vibrant green leaves
-       <= 10°C : Autumn crimson / scarlet / amber leaves
-       <= 7°C  : Leaves shed & drift with real wind direction
-       Winter / Snow : Bare branches, snow cover, shoveling
-   - Dense surrounding pine forest & forest mist/fog
-   - Real wind direction vector (West -> pushes right, East -> pushes left, etc.)
-   - Single human villager with natural human proportions & actions
+   ULTRA-REALISTIC BOTANICAL, LAKE & FAMILY ENGINE
+   - Left of house: Lake with small wooden pier + wooden boat
+     (sometimes family goes boating; when snow or temp <= 3°C,
+      lake freezes over with ice and family skis together)
+   - Far side of lake: Tall pine forest + distant second cabin
+   - Yard trees: Orange tree (with oranges), Green Plum /
+     Goujeh Sabz tree (with green plums), and Maple tree
+     with individual detailed leaves & natural branches
+   - Family (Father, Mother, Daughter, Son):
+     * Sunny / Clear: daughter & son play badminton, ride bike,
+       play volleyball; parents plant/tend flowers & till soil
+     * Cloudy: family plays outside in yard
+     * Rainy: family goes inside the house
+     * Snowy: daughter & son build a snowman, parents shovel
+       yard, then play snowball fight
 ===================================================== */
 
 const SceneEngine = (() => {
@@ -1459,10 +1560,9 @@ const SceneEngine = (() => {
     isDay: 1,
     temp: 18,
     windSpeed: 12,
-    windDirDeg: 270, // 270 = West wind (blows toward East / right)
+    windDirDeg: 270,
     aqi: 40,
 
-    // Targets
     targetCloudCover: 0.4,
     targetRainIntensity: 0,
     targetSnowIntensity: 0,
@@ -1472,7 +1572,6 @@ const SceneEngine = (() => {
     targetDust: 0,
     targetLight: 1,
 
-    // Smoothed state
     cloudCover: 0.4,
     rainIntensity: 0,
     snowIntensity: 0,
@@ -1482,12 +1581,10 @@ const SceneEngine = (() => {
     dust: 0,
     light: 1,
 
-    // Seasonal & temperature foliage state:
-    // foliageRatio: 1.0 (full canopy) -> 0.0 (bare branches)
-    // autumnMix:   0.0 (lush green > 15C) -> 1.0 (deep red/crimson <= 10C)
     foliageRatio: 1.0,
     autumnMix: 0.0,
     snowAccum: 0.0,
+    iceLevel: 0.0,
     puddleLevel: 0.0,
 
     lightningTimer: 0,
@@ -1607,10 +1704,9 @@ const SceneEngine = (() => {
 
   soundBtn.addEventListener("click", () => AudioFX.toggle());
 
-  // Scene Collections
   let clouds = [];
-  let pines = [];
-  let deciduousTrees = [];
+  let farPines = [];
+  let yardTrees = [];
   let raindrops = [];
   let snowflakes = [];
   let hailstones = [];
@@ -1620,29 +1716,54 @@ const SceneEngine = (() => {
   let fogWisps = [];
   let birds = [];
   let flowers = [];
+  let snowballs = [];
 
-  // Single Villager AI
-  const villager = {
-    x: 0.73,
-    targetX: 0.73,
-    facing: 1,
-    state: "inside", // inside, walking, gardening, shoveling, running_home
-    animTime: 0,
-    actionTimer: 1.5,
-    pathCleared: 0
+  // Boat state on the lake (left of house)
+  const boat = {
+    xNorm: 0.34,
+    dir: 1,
+    occupied: false
   };
 
-  // Compute horizontal wind push (-1 = strongly left/Westward, +1 = strongly right/Eastward)
-  // Meteorological wind_direction_10m: 270° = from West (blows East +X), 90° = from East (blows West -X)
+  // Family members (Father, Mother, Daughter, Son)
+  // Modes:
+  // "inside" (rain / night)
+  // "sunny_fun" (daughter & son: badminton, cycling, volleyball; parents: plant/tend flowers & till soil)
+  // "cloudy_play" (family playing outdoors)
+  // "boating" (family on the wooden boat / pier)
+  // "snow_fun" (kids build snowman, parents shovel yard, then snowball fight)
+  // "ice_skiing" (frozen lake / temp <= 3C or snow: family skiing together)
+  const familyState = {
+    mode: "sunny_fun",
+    modeTimer: 8,
+    phaseCycle: 0, // sub-activity timer
+    shuttleX: 0.56,
+    shuttleY: 0.78,
+    shuttleVx: 0.14,
+    shuttleVy: -0.12,
+    ballX: 0.61,
+    ballY: 0.75,
+    ballVx: 0.12,
+    ballVy: -0.10,
+    pathCleared: 0,
+    snowmanBuilt: 0.35
+  };
+
+  const members = [
+    { id: "father", xNorm: 0.63, yOff: 9, facing: -1, anim: 0, shirt: "#2c5282", pants: "#1e293b", isChild: false },
+    { id: "mother", xNorm: 0.67, yOff: 10, facing: 1,  anim: 1.2, shirt: "#b83280", pants: "#2d3748", isChild: false },
+    { id: "daughter", xNorm: 0.53, yOff: 11, facing: 1, anim: 0.6, shirt: "#d97706", pants: "#1f2937", isChild: true },
+    { id: "son", xNorm: 0.59, yOff: 12, facing: -1, anim: 2.1, shirt: "#2f855a", pants: "#1e293b", isChild: true }
+  ];
+
   function getWindPushX() {
     const rad = ((env.windDirDeg || 270) * Math.PI) / 180;
-    // Meteorological wind blows *toward* (windDirDeg + 180°)
     const blowToX = -Math.sin(rad);
     const strength = Math.min(1.6, Math.max(0.15, (env.windSpeed || 10) / 18));
     return blowToX * strength;
   }
 
-  // Build organic curved tree with individual detailed Maple or Chinar leaves
+  // Create detailed organic tree: "orange", "plum" (goujeh sabz), or "maple"
   function createDetailedTree(xNorm, yOffset, species, scale, seedOffset) {
     const rng = (() => {
       let s = (seedOffset * 9301 + 49297) % 233280;
@@ -1654,42 +1775,38 @@ const SceneEngine = (() => {
 
     const branches = [];
     const leaves = [];
+    const fruits = [];
 
-    // Primary trunk curve (slight natural organic S-bend)
-    const trunkHeight = (species === "chinar" ? 54 : 46) * scale;
-    const trunkCurve = (rng() - 0.5) * 14 * scale;
+    const trunkHeight = (species === "orange" ? 42 : species === "plum" ? 46 : 52) * scale;
+    const trunkCurve = (rng() - 0.5) * 12 * scale;
 
-    // Generate curved branches & sub-twigs
-    const mainAngles = species === "chinar"
-      ? [-2.35, -1.95, -1.57, -1.18, -0.78]
-      : [-2.25, -1.85, -1.55, -1.22, -0.85];
+    const mainAngles = [-2.28, -1.9, -1.57, -1.24, -0.86];
 
     mainAngles.forEach((baseAngle, bIdx) => {
       const startY = -trunkHeight * (0.55 + (bIdx % 2) * 0.22);
       const startX = trunkCurve * (0.65 + (bIdx % 2) * 0.2);
-      const len = (24 + rng() * 14) * scale;
-      const bend = (rng() - 0.5) * 0.45;
+      const len = (22 + rng() * 12) * scale;
+      const bend = (rng() - 0.5) * 0.4;
       const endX = startX + Math.cos(baseAngle + bend) * len;
       const endY = startY + Math.sin(baseAngle + bend) * len;
-      const ctrlX = (startX + endX) * 0.5 + (rng() - 0.5) * 8 * scale;
-      const ctrlY = (startY + endY) * 0.5 - 5 * scale;
+      const ctrlX = (startX + endX) * 0.5 + (rng() - 0.5) * 7 * scale;
+      const ctrlY = (startY + endY) * 0.5 - 4 * scale;
 
       branches.push({
         sx: startX, sy: startY,
         cx: ctrlX, cy: ctrlY,
         ex: endX, ey: endY,
-        width: (4.2 - Math.abs(baseAngle + 1.57) * 0.9) * scale,
+        width: (3.8 - Math.abs(baseAngle + 1.57) * 0.8) * scale,
         flex: 0.7 + rng() * 0.5
       });
 
-      // Secondary curved twigs branching off each main branch
       const twigCount = 3;
       for (let t = 0; t < twigCount; t++) {
         const ratio = 0.55 + t * 0.22;
         const tsx = (1 - ratio) * (1 - ratio) * startX + 2 * (1 - ratio) * ratio * ctrlX + ratio * ratio * endX;
         const tsy = (1 - ratio) * (1 - ratio) * startY + 2 * (1 - ratio) * ratio * ctrlY + ratio * ratio * endY;
-        const tAngle = baseAngle + (t % 2 === 0 ? -0.55 : 0.55) + (rng() - 0.5) * 0.25;
-        const tLen = (11 + rng() * 8) * scale;
+        const tAngle = baseAngle + (t % 2 === 0 ? -0.52 : 0.52) + (rng() - 0.5) * 0.25;
+        const tLen = (10 + rng() * 7) * scale;
         const tex = tsx + Math.cos(tAngle) * tLen;
         const tey = tsy + Math.sin(tAngle) * tLen;
 
@@ -1697,24 +1814,33 @@ const SceneEngine = (() => {
           sx: tsx, sy: tsy,
           cx: (tsx + tex) * 0.5, cy: (tsy + tey) * 0.5 - 2 * scale,
           ex: tex, ey: tey,
-          width: 1.8 * scale,
+          width: 1.7 * scale,
           flex: 1.0 + rng() * 0.4
         });
 
-        // Attach individual leaves along each twig & branch tip
-        const leafPerTwig = species === "maple" ? 7 : 6;
-        for (let l = 0; l < leafPerTwig; l++) {
-          const lr = 0.35 + (l / leafPerTwig) * 0.75;
-          const lx = tsx + (tex - tsx) * lr + (rng() - 0.5) * 9 * scale;
-          const ly = tsy + (tey - tsy) * lr + (rng() - 0.5) * 9 * scale;
+        const leafCount = species === "maple" ? 7 : 6;
+        for (let l = 0; l < leafCount; l++) {
+          const lr = 0.35 + (l / leafCount) * 0.75;
+          const lx = tsx + (tex - tsx) * lr + (rng() - 0.5) * 8 * scale;
+          const ly = tsy + (tey - tsy) * lr + (rng() - 0.5) * 8 * scale;
           leaves.push({
             bx: lx,
             by: ly,
-            size: (species === "maple" ? 4.4 + rng() * 2.2 : 5.2 + rng() * 2.4) * scale,
+            size: (4.3 + rng() * 2.1) * scale,
             baseRot: rng() * Math.PI * 2,
             phase: rng() * Math.PI * 2,
-            shedOrder: rng(), // determines order when shedding
+            shedOrder: rng(),
             hueShift: (rng() - 0.5) * 0.25
+          });
+        }
+
+        // Oranges or Green Plums (Goujeh Sabz) hanging among leaves
+        if ((species === "orange" || species === "plum") && rng() < 0.55) {
+          fruits.push({
+            bx: tex + (rng() - 0.5) * 5 * scale,
+            by: tey + 3 * scale,
+            r: (species === "orange" ? 2.8 : 2.3) * scale,
+            phase: rng() * Math.PI * 2
           });
         }
       }
@@ -1729,6 +1855,7 @@ const SceneEngine = (() => {
       trunkCurve,
       branches,
       leaves,
+      fruits,
       swayPhase: rng() * Math.PI * 2
     };
   }
@@ -1744,7 +1871,6 @@ const SceneEngine = (() => {
   }
 
   function initEntities() {
-    // Volumetric Multi-Puff Clouds
     clouds = [];
     for (let i = 0; i < 9; i++) {
       const puffs = [];
@@ -1765,28 +1891,27 @@ const SceneEngine = (() => {
       });
     }
 
-    // Abundant Pine Forest surrounding the cabin (back row, flanks, and forest edge)
-    pines = [
-      { xNorm: 0.44, yOff: -1, scale: 0.62, phase: 0.3 },
-      { xNorm: 0.49, yOff: 0,  scale: 0.76, phase: 1.1 },
-      { xNorm: 0.54, yOff: -1, scale: 0.68, phase: 2.0 },
-      { xNorm: 0.59, yOff: 1,  scale: 0.86, phase: 0.7 },
-      { xNorm: 0.64, yOff: -1, scale: 0.72, phase: 1.8 },
-      { xNorm: 0.69, yOff: 0,  scale: 0.80, phase: 2.6 },
-      { xNorm: 0.85, yOff: -1, scale: 0.78, phase: 0.5 },
-      { xNorm: 0.89, yOff: 1,  scale: 0.94, phase: 1.4 },
-      { xNorm: 0.93, yOff: 0,  scale: 0.84, phase: 2.2 },
-      { xNorm: 0.97, yOff: 2,  scale: 0.70, phase: 3.1 }
+    // Tall Pine Forest on the far side of the lake (left & center-left background)
+    farPines = [
+      { xNorm: 0.04, yOff: -12, scale: 0.92, phase: 0.2 },
+      { xNorm: 0.09, yOff: -13, scale: 1.05, phase: 1.0 },
+      { xNorm: 0.14, yOff: -12, scale: 0.88, phase: 1.9 },
+      { xNorm: 0.19, yOff: -13, scale: 1.08, phase: 0.7 },
+      { xNorm: 0.24, yOff: -12, scale: 0.95, phase: 1.5 },
+      { xNorm: 0.29, yOff: -13, scale: 1.02, phase: 2.3 },
+      { xNorm: 0.34, yOff: -12, scale: 0.86, phase: 2.9 },
+      { xNorm: 0.46, yOff: -3,  scale: 0.74, phase: 0.4 },
+      { xNorm: 0.89, yOff: 0,   scale: 0.86, phase: 1.3 },
+      { xNorm: 0.95, yOff: 1,   scale: 0.78, phase: 2.1 }
     ];
 
-    // 1. Maple tree right beside the cabin + 2 deciduous trees (Chinar & Maple) below/in front of cabin yard
-    deciduousTrees = [
-      createDetailedTree(0.815, 2,  "maple",  0.95, 11), // Beside cabin
-      createDetailedTree(0.51,  12, "chinar", 0.88, 27), // Lower yard Chinar
-      createDetailedTree(0.61,  14, "maple",  0.80, 43)  // Lower yard Maple
+    // Yard Trees: Orange tree, Green Plum (Goujeh Sabz) tree, and Maple tree
+    yardTrees = [
+      createDetailedTree(0.49, 6,  "orange", 0.84, 15),
+      createDetailedTree(0.56, 8,  "plum",   0.82, 29),
+      createDetailedTree(0.83, 2,  "maple",  0.94, 47)
     ];
 
-    // Forest Mist Wisps
     fogWisps = Array.from({ length: 14 }, (_, i) => ({
       x: Math.random() * 1.2 - 0.1,
       y: 0.46 + (i % 5) * 0.095,
@@ -1796,19 +1921,17 @@ const SceneEngine = (() => {
       phase: Math.random() * Math.PI * 2
     }));
 
-    // Yard Flowers
     flowers = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 14; i++) {
       flowers.push({
-        xNorm: 0.47 + i * 0.025 + (Math.random() - 0.5) * 0.01,
-        yOffset: 7 + (i % 3) * 4,
+        xNorm: 0.50 + i * 0.024 + (Math.random() - 0.5) * 0.008,
+        yOffset: 8 + (i % 3) * 3.5,
         color: ["#ff6b8b", "#ffd166", "#ff9f43", "#a29bfe", "#fff3b0"][i % 5],
-        bloom: 0.65,
+        bloom: 0.75,
         swayPhase: Math.random() * Math.PI * 2
       });
     }
 
-    // Birds
     birds = Array.from({ length: 4 }, (_, i) => ({
       x: Math.random(),
       y: 0.13 + i * 0.035,
@@ -1816,7 +1939,6 @@ const SceneEngine = (() => {
       wingPhase: Math.random() * Math.PI * 2
     }));
 
-    // Precipitation
     raindrops = Array.from({ length: 160 }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -1843,6 +1965,7 @@ const SceneEngine = (() => {
     }));
 
     fallingLeaves = [];
+    snowballs = [];
   }
 
   function setWeather(code, isDay, windSpeed = 12, windDirDeg = 270, temp = 18, aqi = 40) {
@@ -1930,7 +2053,6 @@ const SceneEngine = (() => {
     env.lightningBolts.push({ pts, alpha: 1.0 });
   }
 
-  // Draw an individual detailed 5-lobed Maple leaf or serrated Chinar leaf
   function drawDetailedLeaf(x, y, size, rot, species, color, alpha = 1) {
     ctx.save();
     ctx.translate(x, y);
@@ -1939,7 +2061,6 @@ const SceneEngine = (() => {
     ctx.fillStyle = color;
 
     if (species === "maple") {
-      // Classic 5-pointed palmate maple leaf silhouette
       const lobes = 5;
       ctx.beginPath();
       for (let i = 0; i < lobes; i++) {
@@ -1957,61 +2078,47 @@ const SceneEngine = (() => {
       }
       ctx.closePath();
       ctx.fill();
-
-      // Delicate central vein
-      ctx.strokeStyle = "rgba(255, 240, 200, 0.25)";
-      ctx.lineWidth = 0.6;
-      ctx.beginPath();
-      ctx.moveTo(0, size * 0.35);
-      ctx.lineTo(0, -size * 0.85);
-      ctx.stroke();
     } else {
-      // Chinar (Oriental Plane) broad lobed leaf with fine notches
+      // Broad natural leaf for orange & green plum (goujeh sabz) trees
       ctx.beginPath();
-      ctx.moveTo(0, size * 0.35);
-      ctx.bezierCurveTo(-size * 1.1, size * 0.1, -size * 1.15, -size * 0.65, -size * 0.45, -size * 0.75);
-      ctx.lineTo(-size * 0.35, -size * 0.5);
-      ctx.lineTo(-size * 0.15, -size * 0.95);
-      ctx.lineTo(0, -size * 0.72);
-      ctx.lineTo(size * 0.15, -size * 0.95);
-      ctx.lineTo(size * 0.35, -size * 0.5);
-      ctx.lineTo(size * 0.45, -size * 0.75);
-      ctx.bezierCurveTo(size * 1.15, -size * 0.65, size * 1.1, size * 0.1, 0, size * 0.35);
-      ctx.closePath();
+      ctx.moveTo(0, size * 0.55);
+      ctx.quadraticCurveTo(-size * 0.85, 0, 0, -size * 0.75);
+      ctx.quadraticCurveTo(size * 0.85, 0, 0, size * 0.55);
       ctx.fill();
     }
 
     ctx.restore();
   }
 
-  function getLeafColor(autumnMix, hueShift, isNight) {
-    // autumnMix 0 => vibrant summer green (> 15°C)
-    // autumnMix 1 => rich autumn crimson / scarlet / warm amber (<= 10°C)
-    if (autumnMix < 0.05) {
-      if (isNight) return hueShift > 0 ? "#183824" : "#122b1c";
-      return hueShift > 0.05 ? "#469e48" : (hueShift < -0.05 ? "#2d7a3e" : "#388e43");
+  function getLeafColor(species, autumnMix, hueShift, isNight) {
+    if (autumnMix > 0.35) {
+      const pal = isNight
+        ? ["#5c1914", "#6e2712", "#753d14"]
+        : ["#c92a2a", "#e03131", "#e8590c", "#d9480f"];
+      return pal[Math.abs(Math.floor((hueShift + 0.25) * 12)) % pal.length];
     }
-    const autumnPalette = isNight
-      ? ["#5c1914", "#6e2712", "#753d14"]
-      : ["#c92a2a", "#e03131", "#e8590c", "#d9480f"];
-    const idx = Math.abs(Math.floor((hueShift + 0.25) * 12)) % autumnPalette.length;
-    return autumnPalette[idx];
+    if (species === "orange") {
+      return isNight ? "#12301e" : (hueShift > 0 ? "#2f8543" : "#246e35");
+    }
+    if (species === "plum") {
+      return isNight ? "#173822" : (hueShift > 0 ? "#52a84c" : "#3e8f3b");
+    }
+    return isNight ? "#14301f" : (hueShift > 0 ? "#469e48" : "#34873e");
   }
 
-  function drawDeciduousTree(tree, time, windPushX) {
+  function drawYardTree(tree, time, windPushX) {
     const isNight = env.light < 0.4;
     const baseX = tree.xNorm * W;
     const baseY = (H - 22) + tree.yOffset;
-    const windBend = windPushX * (3.5 + Math.sin(time * 2.4 + tree.swayPhase) * 1.8);
+    const windBend = windPushX * (3.2 + Math.sin(time * 2.4 + tree.swayPhase) * 1.6);
 
     ctx.save();
     ctx.translate(baseX, baseY);
 
-    // Organic curved trunk
     const barkColor = isNight ? "#211610" : "#4f3524";
     ctx.strokeStyle = barkColor;
     ctx.lineCap = "round";
-    ctx.lineWidth = 7.5 * tree.scale;
+    ctx.lineWidth = 6.8 * tree.scale;
     ctx.beginPath();
     ctx.moveTo(0, 2);
     ctx.quadraticCurveTo(
@@ -2022,10 +2129,9 @@ const SceneEngine = (() => {
     );
     ctx.stroke();
 
-    // Natural curved branches & twigs (clearly visible as leaves thin out or shed)
     tree.branches.forEach(br => {
       const flex = br.flex * windBend;
-      const flutter = Math.sin(time * 3.1 + br.ex * 0.05) * 0.9;
+      const flutter = Math.sin(time * 3.1 + br.ex * 0.05) * 0.8;
       ctx.strokeStyle = barkColor;
       ctx.lineWidth = br.width;
       ctx.beginPath();
@@ -2039,37 +2145,44 @@ const SceneEngine = (() => {
       ctx.stroke();
     });
 
-    // Individual leaves on branches
     tree.leaves.forEach(lf => {
-      // If leaf's shedOrder exceeds foliageRatio, it is currently shed
       if (lf.shedOrder > env.foliageRatio) return;
-
-      const leafWindX = windPushX * (4.2 + Math.sin(time * 3.5 + lf.phase) * 2.2);
-      const leafWindY = Math.cos(time * 2.9 + lf.phase) * 1.5;
+      const leafWindX = windPushX * (4.0 + Math.sin(time * 3.5 + lf.phase) * 2.0);
+      const leafWindY = Math.cos(time * 2.9 + lf.phase) * 1.4;
       const lx = lf.bx + leafWindX;
       const ly = lf.by + leafWindY;
-      const rot = lf.baseRot + Math.sin(time * 2.8 + lf.phase) * 0.25 + windPushX * 0.35;
-      const color = getLeafColor(env.autumnMix, lf.hueShift, isNight);
-
+      const rot = lf.baseRot + Math.sin(time * 2.8 + lf.phase) * 0.24 + windPushX * 0.32;
+      const color = getLeafColor(tree.species, env.autumnMix, lf.hueShift, isNight);
       drawDetailedLeaf(lx, ly, lf.size, rot, tree.species, color, 0.95);
     });
 
+    // Draw Oranges or Goujeh Sabz (Green Plums) when leaves are present
+    if (env.foliageRatio > 0.25) {
+      tree.fruits.forEach(fr => {
+        const fx = fr.bx + windPushX * 3.2 + Math.sin(time * 2.6 + fr.phase) * 1.1;
+        const fy = fr.by + Math.cos(time * 2.2 + fr.phase) * 0.9;
+        ctx.fillStyle = tree.species === "orange" ? "#f97316" : "#84cc16";
+        ctx.beginPath();
+        ctx.arc(fx, fy, fr.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
     ctx.restore();
 
-    // Spawn airborne falling leaves when shedding (foliageRatio < 0.95 and > 0.02) or in breezy autumn
     const sheddingActive = (env.foliageRatio > 0.03 && env.foliageRatio < 0.96) ||
       (env.autumnMix > 0.45 && Math.abs(windPushX) > 0.35);
-    if (sheddingActive && fallingLeaves.length < 38 && Math.random() < 0.16) {
+    if (sheddingActive && fallingLeaves.length < 36 && Math.random() < 0.15) {
       const sampleLeaf = tree.leaves[Math.floor(Math.random() * tree.leaves.length)];
       fallingLeaves.push({
         x: baseX + sampleLeaf.bx,
         y: baseY + sampleLeaf.by,
         size: sampleLeaf.size * 0.95,
         species: tree.species,
-        color: getLeafColor(Math.max(0.5, env.autumnMix), sampleLeaf.hueShift, isNight),
+        color: getLeafColor(tree.species, Math.max(0.5, env.autumnMix), sampleLeaf.hueShift, isNight),
         rot: sampleLeaf.baseRot,
         rotSpeed: (Math.random() - 0.5) * 4,
-        vy: 14 + Math.random() * 14,
+        vy: 14 + Math.random() * 13,
         swayPhase: Math.random() * Math.PI * 2
       });
     }
@@ -2082,11 +2195,10 @@ const SceneEngine = (() => {
       fl.x += (windPushX * 32 + Math.sin(time * 3 + fl.swayPhase) * 16) * dt;
       fl.rot += fl.rotSpeed * dt;
 
-      if (fl.y >= groundY + 12 || fl.x < -20 || fl.x > W + 20) {
+      if (fl.y >= groundY + 14 || fl.x < -20 || fl.x > W + 20) {
         fallingLeaves.splice(i, 1);
         continue;
       }
-
       drawDetailedLeaf(fl.x, fl.y, fl.size, fl.rot, fl.species, fl.color, 0.9);
     }
   }
@@ -2105,13 +2217,13 @@ const SceneEngine = (() => {
     const tiers = 4;
     for (let t = 0; t < tiers; t++) {
       const tierY = -14 * scale - t * (14 * scale);
-      const tierW = (23 - t * 4) * scale;
-      const tierH = (21 - t * 1.8) * scale;
+      const tierW = (24 - t * 4) * scale;
+      const tierH = (22 - t * 1.8) * scale;
       const tierSway = sway * (t + 1) * 0.55;
 
       ctx.fillStyle = isNight
         ? (t % 2 === 0 ? "#0e221b" : "#132c23")
-        : (t % 2 === 0 ? "#1b4733" : "#235941");
+        : (t % 2 === 0 ? "#184732" : "#215c41");
 
       ctx.beginPath();
       ctx.moveTo(tierSway, tierY - tierH);
@@ -2227,6 +2339,127 @@ const SceneEngine = (() => {
     ctx.restore();
   }
 
+  // Distant second cabin on the far side of the lake
+  function drawDistantCabin(x, baseY) {
+    const isNight = env.light < 0.45;
+    ctx.save();
+    ctx.translate(x, baseY);
+    ctx.scale(0.55, 0.55);
+
+    ctx.fillStyle = isNight ? "#241912" : "#6b4930";
+    ctx.fillRect(-24, -22, 48, 22);
+
+    ctx.fillStyle = isNight ? "#181b22" : "#383e47";
+    ctx.beginPath();
+    ctx.moveTo(-29, -21);
+    ctx.lineTo(0, -40);
+    ctx.lineTo(29, -21);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = isNight ? "#ffd670" : "#5e432d";
+    ctx.fillRect(-5, -14, 10, 14);
+
+    if (env.snowAccum > 0.1) {
+      ctx.fillStyle = "#f4f8fc";
+      ctx.beginPath();
+      ctx.moveTo(-29, -21);
+      ctx.lineTo(0, -41);
+      ctx.lineTo(29, -21);
+      ctx.lineTo(25, -21);
+      ctx.lineTo(0, -37);
+      ctx.lineTo(-25, -21);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Lake to the left of the house + small wooden pier + wooden boat
+  function drawLakePierAndBoat(groundY, time) {
+    const isNight = env.light < 0.4;
+    const frozen = env.iceLevel > 0.35;
+
+    const lakeX = W * 0.24;
+    const lakeY = groundY + 12;
+    const lakeRx = W * 0.185;
+    const lakeRy = 13;
+
+    ctx.save();
+
+    // Lake body (water or frozen ice sheet)
+    if (frozen) {
+      const iceGrad = ctx.createLinearGradient(lakeX - lakeRx, lakeY - lakeRy, lakeX + lakeRx, lakeY + lakeRy);
+      iceGrad.addColorStop(0, isNight ? "#4b7296" : "#bae6fd");
+      iceGrad.addColorStop(0.5, isNight ? "#6893ba" : "#e0f2fe");
+      iceGrad.addColorStop(1, isNight ? "#3f6385" : "#93c5fd");
+      ctx.fillStyle = iceGrad;
+    } else {
+      const waterGrad = ctx.createLinearGradient(0, lakeY - lakeRy, 0, lakeY + lakeRy);
+      waterGrad.addColorStop(0, isNight ? "#12263a" : "#2b7ab8");
+      waterGrad.addColorStop(1, isNight ? "#0b1826" : "#1d598a");
+      ctx.fillStyle = waterGrad;
+    }
+
+    ctx.beginPath();
+    ctx.ellipse(lakeX, lakeY, lakeRx, lakeRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Gentle water ripples if unfrozen
+    if (!frozen) {
+      ctx.strokeStyle = isNight ? "rgba(150,200,245,0.22)" : "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 1;
+      for (let r = 0; r < 3; r++) {
+        const rx = lakeX + Math.sin(time * 1.4 + r * 2) * 18;
+        const ry = lakeY - 3 + r * 5;
+        ctx.beginPath();
+        ctx.moveTo(rx - 12, ry);
+        ctx.lineTo(rx + 12, ry);
+        ctx.stroke();
+      }
+    }
+
+    // Small Wooden Pier extending onto the lake from right bank
+    const pierStartX = lakeX + lakeRx * 0.55;
+    const pierEndX = lakeX + lakeRx * 1.02;
+    const pierY = lakeY - 2;
+
+    ctx.fillStyle = isNight ? "#362214" : "#7c5230";
+    ctx.fillRect(pierStartX, pierY - 2, pierEndX - pierStartX, 5);
+    // Pier posts
+    ctx.fillStyle = isNight ? "#24160d" : "#54351d";
+    ctx.fillRect(pierStartX + 4, pierY - 6, 3, 9);
+    ctx.fillRect(pierEndX - 6, pierY - 6, 3, 9);
+
+    // Wooden Boat on the lake
+    const bx = boat.xNorm * W;
+    const by = lakeY + (frozen ? 0 : Math.sin(time * 2.2) * 1.5);
+
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.scale(boat.dir, 1);
+
+    ctx.fillStyle = isNight ? "#3d2414" : "#8b5a2b";
+    ctx.beginPath();
+    ctx.moveTo(-14, -2);
+    ctx.lineTo(15, -2);
+    ctx.lineTo(10, 4);
+    ctx.lineTo(-10, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Boat seat / oar
+    ctx.strokeStyle = isNight ? "#5c3a21" : "#c48b52";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -2);
+    ctx.lineTo(-6, 6);
+    ctx.stroke();
+
+    ctx.restore();
+    ctx.restore();
+  }
+
   function drawCabin(x, baseY, time, windPushX) {
     const isNight = env.light < 0.45;
     const isStorm = env.rainIntensity > 0.4 || env.thunder > 0.3;
@@ -2236,7 +2469,6 @@ const SceneEngine = (() => {
     ctx.save();
     ctx.translate(x, baseY);
 
-    // Chimney
     ctx.fillStyle = isNight ? "#262220" : "#5e4c44";
     ctx.fillRect(18, -76, 11, 26);
 
@@ -2253,7 +2485,6 @@ const SceneEngine = (() => {
       }
     }
 
-    // Cabin Body
     const wallGrad = ctx.createLinearGradient(-44, -44, 44, 0);
     wallGrad.addColorStop(0, isNight ? "#291b12" : "#6e472b");
     wallGrad.addColorStop(1, isNight ? "#1c120c" : "#52331d");
@@ -2269,7 +2500,6 @@ const SceneEngine = (() => {
       ctx.stroke();
     }
 
-    // Door
     ctx.fillStyle = isNight ? "#170e09" : "#3d2312";
     ctx.fillRect(-8, -28, 16, 28);
     ctx.fillStyle = "#e0b354";
@@ -2277,7 +2507,6 @@ const SceneEngine = (() => {
     ctx.arc(4, -14, 1.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glowing Windows at night/storms
     const drawWindow = (wx, wy) => {
       if (lightsOn) {
         const glow = ctx.createRadialGradient(wx + 8, wy + 8, 2, wx + 8, wy + 8, 26);
@@ -2307,7 +2536,6 @@ const SceneEngine = (() => {
     drawWindow(-33, -28);
     drawWindow(17, -28);
 
-    // Roof
     ctx.fillStyle = isNight ? "#191c24" : "#3a3f4a";
     ctx.beginPath();
     ctx.moveTo(-52, -42);
@@ -2316,7 +2544,6 @@ const SceneEngine = (() => {
     ctx.closePath();
     ctx.fill();
 
-    // Snow on Roof
     if (snow > 0.05) {
       const snowThick = 3 + snow * 6;
       ctx.fillStyle = isNight ? "#c8d6e8" : "#ffffff";
@@ -2331,191 +2558,300 @@ const SceneEngine = (() => {
       ctx.fill();
     }
 
-    // Porch Lantern
-    if (lightsOn) {
-      const flicker = 0.88 + Math.sin(time * 9) * 0.12;
-      const lGrad = ctx.createRadialGradient(-13, -24, 1, -13, -24, 18);
-      lGrad.addColorStop(0, `rgba(255, 220, 120, ${0.9 * flicker})`);
-      lGrad.addColorStop(1, "rgba(255, 180, 60, 0)");
-      ctx.fillStyle = lGrad;
-      ctx.beginPath();
-      ctx.arc(-13, -24, 18, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     ctx.restore();
   }
 
-  function updateVillager(dt, groundY) {
-    const cabinDoorX = 0.75;
+  function updateFamily(dt, groundY) {
     const isNight = env.light < 0.35;
-    const isStormOrHeavyRain = env.rainIntensity > 0.35 || env.hailIntensity > 0.2 || env.thunder > 0.3;
-    const isSnowingHeavily = env.snowIntensity > 0.55;
+    const isRaining = env.rainIntensity > 0.25 || env.hailIntensity > 0.2 || env.thunder > 0.3;
+    const isSnowy = env.snowIntensity > 0.25 || env.snowAccum > 0.25;
+    const isFrozenOrCold = env.temp <= 3 || env.iceLevel > 0.35;
+    const isCloudy = !isRaining && !isSnowy && (env.code === 2 || env.code === 3 || env.cloudCover > 0.5);
 
-    villager.animTime += dt * 4.2;
-    villager.actionTimer -= dt;
+    familyState.modeTimer -= dt;
+    familyState.phaseCycle += dt;
 
-    if (isNight || isStormOrHeavyRain || isSnowingHeavily) {
-      if (villager.state !== "inside") {
-        villager.targetX = cabinDoorX;
-        villager.state = "running_home";
-        if (Math.abs(villager.x - cabinDoorX) < 0.015) {
-          villager.x = cabinDoorX;
-          villager.state = "inside";
+    if (isNight || isRaining) {
+      familyState.mode = "inside";
+      boat.occupied = false;
+      return;
+    }
+
+    if (familyState.modeTimer <= 0) {
+      familyState.modeTimer = 7;
+      if (isFrozenOrCold || isSnowy) {
+        // Alternate between skiing (when frozen / cold / snow) and snow play
+        if (isFrozenOrCold && (!isSnowy || Math.random() < 0.55)) {
+          familyState.mode = "ice_skiing";
+        } else {
+          familyState.mode = "snow_fun";
         }
+      } else if (isCloudy) {
+        familyState.mode = Math.random() < 0.25 ? "boating" : "cloudy_play";
+      } else {
+        // Sunny / clear weather: mostly sunny_fun (badminton, bike, volleyball, gardening/tilling), sometimes boating
+        familyState.mode = Math.random() < 0.22 ? "boating" : "sunny_fun";
       }
+    }
+
+    // Move boat if boating
+    if (familyState.mode === "boating") {
+      boat.occupied = true;
+      boat.xNorm += boat.dir * 0.032 * dt;
+      if (boat.xNorm > 0.39) boat.dir = -1;
+      if (boat.xNorm < 0.22) boat.dir = 1;
     } else {
-      if (villager.state === "inside") {
-        if (villager.actionTimer <= 0) {
-          villager.state = "walking";
-          if (env.snowAccum > 0.25 && villager.pathCleared < 0.9) {
-            villager.targetX = 0.65;
-          } else {
-            villager.targetX = 0.54 + Math.random() * 0.14;
-          }
-          villager.actionTimer = 4 + Math.random() * 4;
+      boat.occupied = false;
+    }
+
+    // Animate shuttlecock & volleyball in sunny_fun
+    if (familyState.mode === "sunny_fun") {
+      const sub = Math.floor(familyState.phaseCycle / 3.5) % 3; // 0: badminton & gardening/tilling, 1: cycling & volleyball, 2: volleyball & planting
+      if (sub === 0) {
+        familyState.shuttleX = 0.54 + Math.sin(familyState.phaseCycle * 3.2) * 0.055;
+        familyState.shuttleY = 0.77 - Math.abs(Math.cos(familyState.phaseCycle * 3.2)) * 0.09;
+      } else if (sub === 1 || sub === 2) {
+        familyState.ballX = 0.57 + Math.sin(familyState.phaseCycle * 2.8) * 0.06;
+        familyState.ballY = 0.78 - Math.abs(Math.cos(familyState.phaseCycle * 2.8)) * 0.085;
+      }
+
+      // Parents till soil / plant flowers
+      flowers.forEach(f => {
+        if (Math.abs(f.xNorm - 0.65) < 0.09) {
+          f.bloom = Math.min(1.25, f.bloom + dt * 0.15);
         }
-      } else if (villager.state === "walking" || villager.state === "running_home") {
-        const diff = villager.targetX - villager.x;
-        if (Math.abs(diff) > 0.004) {
-          villager.facing = Math.sign(diff);
-        }
-        if (Math.abs(diff) < 0.01) {
-          if (env.snowAccum > 0.25 && villager.pathCleared < 0.95) {
-            villager.state = "shoveling";
-            villager.facing = -1;
-            villager.actionTimer = 5;
-          } else if (env.rainIntensity < 0.15) {
-            villager.state = "gardening";
-            villager.actionTimer = 6;
-          } else {
-            villager.state = "walking";
-            villager.targetX = 0.52 + Math.random() * 0.18;
-          }
-        }
-      } else if (villager.state === "shoveling") {
-        villager.pathCleared = Math.min(1, villager.pathCleared + dt * 0.18);
-        if (Math.random() < 0.25) {
-          splashes.push({
-            x: villager.x * W - 10,
-            y: groundY + 5,
-            vx: -22 - Math.random() * 20,
-            vy: -32 - Math.random() * 20,
-            alpha: 1,
-            isSnow: true
-          });
-        }
-        if (villager.pathCleared >= 0.98 || env.snowAccum < 0.15 || villager.actionTimer <= 0) {
-          villager.state = "walking";
-          villager.targetX = 0.56 + Math.random() * 0.14;
-        }
-      } else if (villager.state === "gardening") {
-        flowers.forEach(f => {
-          if (Math.abs(f.xNorm - villager.x) < 0.08) {
-            f.bloom = Math.min(1.25, f.bloom + dt * 0.25);
-          }
+      });
+    }
+
+    // Snow fun: build snowman, shovel yard, snowball fight
+    if (familyState.mode === "snow_fun") {
+      familyState.snowmanBuilt = Math.min(1.0, familyState.snowmanBuilt + dt * 0.08);
+      familyState.pathCleared = Math.min(1.0, familyState.pathCleared + dt * 0.12);
+
+      const subSnow = Math.floor(familyState.phaseCycle / 4) % 2;
+      if (subSnow === 1 && Math.random() < 0.06 && snowballs.length < 4) {
+        snowballs.push({
+          x: 0.53 * W,
+          y: groundY - 6,
+          vx: 75,
+          vy: -38
         });
-        if (villager.actionTimer <= 0) {
-          villager.state = "walking";
-          villager.targetX = 0.5 + Math.random() * 0.2;
-        }
       }
     }
 
-    if (villager.state !== "inside") {
-      const speed = villager.state === "running_home" ? 0.09 : 0.04;
-      const diff = villager.targetX - villager.x;
-      if (Math.abs(diff) > 0.005) {
-        villager.x += Math.sign(diff) * Math.min(Math.abs(diff), speed * dt);
+    members.forEach(m => {
+      m.anim += dt * 4.5;
+      if (familyState.mode === "boating") {
+        m.xNorm = boat.xNorm + (m.id === "father" ? -0.01 : m.id === "mother" ? 0.005 : m.id === "daughter" ? 0.015 : -0.005);
+        m.facing = boat.dir;
+      } else if (familyState.mode === "ice_skiing") {
+        const skiCenter = 0.24 + Math.sin(familyState.phaseCycle * 0.65 + (m.isChild ? 0.4 : 0)) * 0.09;
+        m.xNorm += (skiCenter - m.xNorm) * Math.min(1, dt * 2.5);
+        m.facing = Math.cos(familyState.phaseCycle * 0.65) >= 0 ? 1 : -1;
+      } else if (familyState.mode === "sunny_fun") {
+        const sub = Math.floor(familyState.phaseCycle / 3.5) % 3;
+        if (m.id === "daughter") {
+          const target = sub === 1 ? 0.51 + Math.sin(familyState.phaseCycle * 1.6) * 0.05 : 0.52;
+          m.xNorm += (target - m.xNorm) * Math.min(1, dt * 2.2);
+          m.facing = 1;
+        } else if (m.id === "son") {
+          const target = sub === 1 ? 0.60 + Math.cos(familyState.phaseCycle * 1.6) * 0.04 : 0.59;
+          m.xNorm += (target - m.xNorm) * Math.min(1, dt * 2.2);
+          m.facing = -1;
+        } else if (m.id === "father") {
+          const target = 0.63 + Math.sin(familyState.phaseCycle * 1.2) * 0.02;
+          m.xNorm += (target - m.xNorm) * Math.min(1, dt * 2);
+          m.facing = -1;
+        } else if (m.id === "mother") {
+          const target = 0.67 + Math.cos(familyState.phaseCycle * 1.2) * 0.02;
+          m.xNorm += (target - m.xNorm) * Math.min(1, dt * 2);
+          m.facing = 1;
+        }
+      } else if (familyState.mode === "cloudy_play") {
+        const baseTarget = m.id === "daughter" ? 0.52 : m.id === "son" ? 0.57 : m.id === "father" ? 0.62 : 0.66;
+        const target = baseTarget + Math.sin(familyState.phaseCycle * 1.5 + m.anim) * 0.035;
+        m.xNorm += (target - m.xNorm) * Math.min(1, dt * 2);
+        m.facing = Math.cos(familyState.phaseCycle * 1.5 + m.anim) >= 0 ? 1 : -1;
+      } else if (familyState.mode === "snow_fun") {
+        const target = m.id === "daughter" ? 0.51 : m.id === "son" ? 0.55 : m.id === "father" ? 0.63 : 0.67;
+        m.xNorm += (target - m.xNorm) * Math.min(1, dt * 2);
+        m.facing = m.isChild ? 1 : -1;
       }
-    }
+    });
   }
 
-  // More natural single human silhouette with head, neck, shoulders, torso, arms & legs
-  function drawVillager(groundY) {
-    if (villager.state === "inside") return;
-
-    const vx = villager.x * W;
-    const vy = groundY + 4;
-    const isMoving = villager.state === "walking" || villager.state === "running_home";
-    const step = isMoving ? Math.sin(villager.animTime * 2.2) : 0;
-    const bob = isMoving ? Math.abs(step) * 2.0 : 0;
+  function drawPerson(m, groundY) {
+    const scale = m.isChild ? 0.78 : 1.0;
+    const isBoating = familyState.mode === "boating";
+    const px = m.xNorm * W;
+    const py = isBoating ? (groundY + 11) : (groundY + m.yOff);
+    const step = Math.sin(m.anim * 2.1);
 
     ctx.save();
-    ctx.translate(vx, vy - bob);
-    ctx.scale(villager.facing || 1, 1);
+    ctx.translate(px, py);
+    ctx.scale(m.facing * scale, scale);
 
-    // Subtle ground shadow
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.beginPath();
-    ctx.ellipse(0, 0.5, 6.5, 2, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Shadow
+    if (!isBoating) {
+      ctx.fillStyle = "rgba(0,0,0,0.25)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0.5, 5.5, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    // Back leg & front leg
-    ctx.strokeStyle = "#1e293b";
-    ctx.lineWidth = 2.4;
+    // Skis when ice_skiing
+    if (familyState.mode === "ice_skiing") {
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-9, 0.5);
+      ctx.lineTo(10, 0.5);
+      ctx.stroke();
+    }
+
+    // Bicycle when daughter or son rides bike in sunny_fun sub=1
+    const isCycling = familyState.mode === "sunny_fun" && m.isChild && (Math.floor(familyState.phaseCycle / 3.5) % 3 === 1);
+    if (isCycling) {
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(-5, -2.5, 2.5, 0, Math.PI * 2);
+      ctx.arc(5, -2.5, 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Legs
+    ctx.strokeStyle = m.pants;
+    ctx.lineWidth = 2.2;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(-1, -9);
-    ctx.lineTo(-1 - step * 4.5, -0.5);
-    ctx.moveTo(1, -9);
-    ctx.lineTo(1 + step * 4.5, -0.5);
+    ctx.moveTo(-1, -8.5);
+    ctx.lineTo(-1 - step * 3.8, -0.5);
+    ctx.moveTo(1, -8.5);
+    ctx.lineTo(1 + step * 3.8, -0.5);
     ctx.stroke();
 
-    // Torso / Jacket
-    ctx.fillStyle = env.snowAccum > 0.2 ? "#c93b3b" : "#3b6ea5";
+    // Torso
+    ctx.fillStyle = m.shirt;
     ctx.beginPath();
-    ctx.moveTo(-4, -19);
-    ctx.lineTo(4, -19);
-    ctx.lineTo(3.2, -9);
-    ctx.lineTo(-3.2, -9);
+    ctx.moveTo(-3.8, -17.5);
+    ctx.lineTo(3.8, -17.5);
+    ctx.lineTo(3, -8.5);
+    ctx.lineTo(-3, -8.5);
     ctx.closePath();
     ctx.fill();
 
-    // Arm swing or action
-    ctx.strokeStyle = env.snowAccum > 0.2 ? "#c93b3b" : "#3b6ea5";
-    ctx.lineWidth = 2.1;
+    // Arms & activity props
+    ctx.strokeStyle = m.shirt;
+    ctx.lineWidth = 1.9;
     ctx.beginPath();
-    if (villager.state === "shoveling") {
-      const shovelSwing = Math.sin(villager.animTime * 2.4) * 0.45;
-      ctx.moveTo(1, -17);
-      ctx.lineTo(5 + shovelSwing * 5, -12);
-      ctx.stroke();
-      // Shovel shaft & blade
+    const armSwing = Math.sin(m.anim * 2.5) * 4;
+    ctx.moveTo(0, -16);
+    ctx.lineTo(armSwing, -11);
+    ctx.stroke();
+
+    // Shovel for parents during snow_fun
+    if (familyState.mode === "snow_fun" && !m.isChild) {
       ctx.strokeStyle = "#8d6e63";
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(3, -10);
-      ctx.lineTo(11 + shovelSwing * 7, -1);
+      ctx.moveTo(2, -10);
+      ctx.lineTo(8 + armSwing * 0.6, -1);
       ctx.stroke();
       ctx.fillStyle = "#94a3b8";
-      ctx.fillRect(9 + shovelSwing * 7, -2, 5, 3.5);
-    } else if (villager.state === "gardening") {
-      ctx.moveTo(1, -17);
-      ctx.lineTo(5, -12 + Math.sin(villager.animTime * 2) * 1.5);
-      ctx.stroke();
-    } else {
-      ctx.moveTo(0, -17);
-      ctx.lineTo(step * 3.5, -11);
-      ctx.stroke();
+      ctx.fillRect(6.5 + armSwing * 0.6, -2, 4.5, 3);
     }
 
-    // Neck & Head
+    // Head
     ctx.fillStyle = "#eab682";
-    ctx.fillRect(-1.2, -21, 2.4, 2.5);
     ctx.beginPath();
-    ctx.arc(0.5, -24, 3.4, 0, Math.PI * 2);
+    ctx.arc(0.4, -21.5, 3.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hat if cold
-    if (env.snowAccum > 0.2 || env.temp < 10) {
-      ctx.fillStyle = "#d99b38";
+    // Hair / Winter hat
+    if (env.snowAccum > 0.2 || env.temp <= 3) {
+      ctx.fillStyle = m.id === "daughter" ? "#ec4899" : "#d97706";
       ctx.beginPath();
-      ctx.arc(0.5, -25, 3.5, Math.PI, 0);
+      ctx.arc(0.4, -22.2, 3.2, Math.PI, 0);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = m.id === "mother" ? "#5c2d16" : "#2b1d14";
+      ctx.beginPath();
+      ctx.arc(0.4, -22.3, 3.0, Math.PI, 0);
       ctx.fill();
     }
 
     ctx.restore();
+  }
+
+  function drawSnowmanAndProps(groundY) {
+    // Draw Snowman in snow_fun when snowAccum > 0.1
+    if (familyState.mode === "snow_fun" || env.snowAccum > 0.35) {
+      const sx = W * 0.535;
+      const sy = groundY + 12;
+      const prog = familyState.mode === "snow_fun" ? familyState.snowmanBuilt : 0.9;
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, -5, 6.5 * prog, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (prog > 0.45) {
+        ctx.beginPath();
+        ctx.arc(0, -13, 4.6 * prog, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f97316";
+        ctx.beginPath();
+        ctx.moveTo(3, -13);
+        ctx.lineTo(7, -12.2);
+        ctx.lineTo(3, -11.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (prog > 0.75) {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, -19.5, 3.2 * prog, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Shuttlecock or Volleyball in sunny_fun
+    if (familyState.mode === "sunny_fun") {
+      const sub = Math.floor(familyState.phaseCycle / 3.5) % 3;
+      if (sub === 0) {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(familyState.shuttleX * W, familyState.shuttleY * H, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#fef08a";
+        ctx.strokeStyle = "#eab308";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(familyState.ballX * W, familyState.ballY * H, 4.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Snowballs flying during snow_fun
+    for (let i = snowballs.length - 1; i >= 0; i--) {
+      const sb = snowballs[i];
+      sb.x += sb.vx * 0.016;
+      sb.y += sb.vy * 0.016;
+      sb.vy += 120 * 0.016;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(sb.x, sb.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (sb.x > W * 0.68 || sb.y > groundY + 14) {
+        snowballs.splice(i, 1);
+      }
+    }
   }
 
   function drawGroundAndReactions(groundY, time, windPushX) {
@@ -2523,7 +2859,6 @@ const SceneEngine = (() => {
     const snow = env.snowAccum;
     const puddle = env.puddleLevel;
 
-    // 1. Meadow Grass Base
     const grassGrad = ctx.createLinearGradient(0, groundY - 4, 0, H);
     if (isNight) {
       grassGrad.addColorStop(0, "#14291d");
@@ -2544,7 +2879,15 @@ const SceneEngine = (() => {
     ctx.closePath();
     ctx.fill();
 
-    // 2. Snow Blanket
+    // Tilled soil patch in yard where parents plant flowers
+    if (snow < 0.3) {
+      ctx.fillStyle = isNight ? "#2b1c12" : "#6b442a";
+      ctx.beginPath();
+      ctx.ellipse(W * 0.65, groundY + 11, 24, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Snow Blanket
     if (snow > 0.03) {
       ctx.fillStyle = isNight
         ? `rgba(195, 212, 232, ${snow * 0.85})`
@@ -2558,15 +2901,15 @@ const SceneEngine = (() => {
       ctx.closePath();
       ctx.fill();
 
-      if (villager.pathCleared > 0.05) {
+      if (familyState.pathCleared > 0.05) {
         ctx.fillStyle = isNight ? "#262320" : "#6e5d4f";
         ctx.beginPath();
-        ctx.ellipse(W * (0.75 - villager.pathCleared * 0.07), groundY + 10, 44 * villager.pathCleared, 4.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(W * (0.74 - familyState.pathCleared * 0.07), groundY + 11, 42 * familyState.pathCleared, 4, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // 3. Grass blades leaning with wind direction
+    // Grass blades leaning with wind direction
     if (snow < 0.75) {
       ctx.strokeStyle = isNight ? "#1d3b2a" : "#56ab5d";
       ctx.lineWidth = 1.3;
@@ -2579,7 +2922,7 @@ const SceneEngine = (() => {
       }
     }
 
-    // 4. Flowers
+    // Yard Flowers
     if (snow < 0.25) {
       flowers.forEach(f => {
         const fx = f.xNorm * W;
@@ -2600,12 +2943,12 @@ const SceneEngine = (() => {
       });
     }
 
-    // 5. Rain Puddles
+    // Rain Puddles
     if (puddle > 0.08 && snow < 0.2) {
       const puddlePositions = [
-        { x: W * 0.45, y: groundY + 11, rx: 32 * puddle, ry: 4.2 * puddle },
-        { x: W * 0.57, y: groundY + 15, rx: 42 * puddle, ry: 5.0 * puddle },
-        { x: W * 0.87, y: groundY + 12, rx: 28 * puddle, ry: 3.8 * puddle }
+        { x: W * 0.52, y: groundY + 11, rx: 30 * puddle, ry: 4.0 * puddle },
+        { x: W * 0.64, y: groundY + 14, rx: 38 * puddle, ry: 4.6 * puddle },
+        { x: W * 0.88, y: groundY + 12, rx: 26 * puddle, ry: 3.6 * puddle }
       ];
 
       puddlePositions.forEach(p => {
@@ -2862,21 +3205,20 @@ const SceneEngine = (() => {
     env.light = lerp(env.light, env.targetLight, dt * 1.5);
     env.dust = lerp(env.dust, env.targetDust, dt * 1.2);
 
-    // Temperature & Seasonal Foliage Dynamics:
-    // - Temp > 15°C: lush green leaves (autumnMix -> 0, foliageRatio -> 1)
-    // - Temp <= 10°C: autumn red/crimson leaves (autumnMix -> 1)
-    // - Temp <= 7°C or heavy snow: leaves shed down to bare branches (foliageRatio -> 0)
     const targetAutumn = env.temp <= 10 ? 1.0 : (env.temp >= 15 ? 0.0 : (15 - env.temp) / 5);
     let targetFoliage = 1.0;
     if (env.temp <= 7 || env.snowIntensity > 0.45) {
       targetFoliage = 0.0;
     } else if (env.temp <= 10) {
-      // Smoothly shed leaves between 10°C and 7°C
       targetFoliage = Math.max(0, (env.temp - 7) / 3);
     }
 
     env.autumnMix = lerp(env.autumnMix, targetAutumn, dt * 0.9);
     env.foliageRatio = lerp(env.foliageRatio, targetFoliage, dt * 0.65);
+
+    // Lake freezes over when temp <= 3°C or snow accumulates
+    const shouldFreeze = env.temp <= 3 || env.snowIntensity > 0.25 || env.snowAccum > 0.25;
+    env.iceLevel = lerp(env.iceLevel, shouldFreeze ? 1.0 : 0.0, dt * 0.8);
 
     if (env.snowIntensity > 0.1 || env.temp <= -2) {
       const snowRate = env.snowIntensity > 0.1 ? env.snowIntensity * 0.12 : 0.02;
@@ -2884,7 +3226,7 @@ const SceneEngine = (() => {
       env.puddleLevel = Math.max(0, env.puddleLevel - dt * 0.08);
     } else {
       env.snowAccum = Math.max(0, env.snowAccum - dt * 0.045);
-      if (env.snowAccum === 0) villager.pathCleared = 0;
+      if (env.snowAccum === 0) familyState.pathCleared = 0;
     }
 
     if (env.rainIntensity > 0.1) {
@@ -2901,35 +3243,42 @@ const SceneEngine = (() => {
     const groundY = H - 24;
     const windPushX = getWindPushX();
 
-    // Render Back-to-Front
     drawMountains(groundY);
     drawVolumetricClouds(dt, windPushX);
     drawBirdsAndDust(dt, time, windPushX);
 
-    // Dense Pine Forest around & behind the cabin
-    pines.forEach(p => {
+    // Far pine forest + distant cabin across the lake
+    farPines.forEach(p => {
       drawPineTree(p.xNorm * W, groundY + p.yOff, p.scale, windPushX, time, p.phase);
     });
+    drawDistantCabin(W * 0.11, groundY - 6);
 
-    // Forest Mist behind & among trees
+    // Lake (left of house), wooden pier & boat
+    drawLakePierAndBoat(groundY, time);
+
     drawForestFog(dt, time, windPushX);
 
-    // Cozy Cabin
-    drawCabin(W * 0.75, groundY + 3, time, windPushX);
+    // Main House / Cabin
+    drawCabin(W * 0.74, groundY + 3, time, windPushX);
 
-    // Deciduous Trees (Maple beside cabin + Chinar & Maple in lower yard)
-    deciduousTrees.forEach(tree => {
-      drawDeciduousTree(tree, time, windPushX);
+    // Yard Trees (Orange, Goujeh Sabz / Green Plum, Maple)
+    yardTrees.forEach(tree => {
+      drawYardTree(tree, time, windPushX);
     });
 
     // Ground, Snow, Flowers & Puddles
     drawGroundAndReactions(groundY, time, windPushX);
 
-    // Single Villager reacting to weather & time
-    updateVillager(dt, groundY);
-    drawVillager(groundY);
+    // Family (Father, Mother, Daughter, Son)
+    updateFamily(dt, groundY);
+    drawSnowmanAndProps(groundY);
 
-    // Airborne leaves, precipitation & lightning
+    if (familyState.mode !== "inside") {
+      members.forEach(m => {
+        drawPerson(m, groundY);
+      });
+    }
+
     updateAndDrawFallingLeaves(dt, time, windPushX, groundY);
     updateAndDrawPrecipitation(dt, windPushX, groundY);
     drawLightningBolts(dt);
@@ -2943,6 +3292,271 @@ const SceneEngine = (() => {
   requestAnimationFrame(loop);
 
   return { setWeather };
+})();
+
+/* =====================================================
+   MOUNTAIN CLIMBING ANIMATED STAGE & FAMILY REACTION
+   - Animated mountain slope background
+   - Displays mountain temperature
+   - Shows the family climbing the mountain & reacting
+     to bad mountain weather (wind, storm, snow, cold, fog)
+===================================================== */
+
+const MountainClimbEngine = (() => {
+  const mCanvas = document.getElementById("mountainCanvas");
+  if (!mCanvas) return { update: () => {} };
+  const mCtx = mCanvas.getContext("2d");
+
+  let mW = 600, mH = 230;
+  let lastT = performance.now();
+
+  const mState = {
+    temp: null,
+    wind: 15,
+    gusts: 20,
+    vis: 10000,
+    code: 0,
+    precip: 0,
+    snowfall: 0,
+    climbProgress: 0.45,
+    snowParticles: Array.from({ length: 55 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      s: 1.5 + Math.random() * 2
+    }))
+  };
+
+  function resizeM() {
+    const rect = mCanvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    mW = rect.width || 600;
+    mH = rect.height || 230;
+    mCanvas.width = mW * dpr;
+    mCanvas.height = mH * dpr;
+    mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function getSlopeY(xNorm) {
+    // Rising mountain trail from bottom-left (0.05) toward upper-right (0.92)
+    return mH * (0.86 - xNorm * 0.56);
+  }
+
+  function drawClimber(xNorm, yOffset, scale, shirt, pants, phase, badWeather) {
+    const px = xNorm * mW;
+    const py = getSlopeY(xNorm) + yOffset;
+    const stride = badWeather ? Math.sin(phase * 1.4) * 2.5 : Math.sin(phase * 3.2) * 4;
+    const crouch = badWeather ? 2.5 : 0;
+
+    mCtx.save();
+    mCtx.translate(px, py);
+    mCtx.scale(scale, scale);
+
+    // Backpack
+    mCtx.fillStyle = "#ea580c";
+    mCtx.fillRect(-5.5, -17 + crouch, 3.2, 8.5);
+
+    // Legs climbing
+    mCtx.strokeStyle = pants;
+    mCtx.lineWidth = 2.4;
+    mCtx.lineCap = "round";
+    mCtx.beginPath();
+    mCtx.moveTo(-1, -8.5 + crouch);
+    mCtx.lineTo(-2 - stride * 0.7, -0.5);
+    mCtx.moveTo(1.2, -8.5 + crouch);
+    mCtx.lineTo(2 + stride * 0.7, -1.5 - Math.max(0, stride * 0.4));
+    mCtx.stroke();
+
+    // Torso
+    mCtx.fillStyle = shirt;
+    mCtx.beginPath();
+    mCtx.moveTo(-3.8, -17.5 + crouch);
+    mCtx.lineTo(3.8, -17.5 + crouch);
+    mCtx.lineTo(3, -8.5 + crouch);
+    mCtx.lineTo(-3, -8.5 + crouch);
+    mCtx.closePath();
+    mCtx.fill();
+
+    // Arms holding trekking pole or shielding face in bad weather
+    mCtx.strokeStyle = shirt;
+    mCtx.lineWidth = 2;
+    mCtx.beginPath();
+    if (badWeather) {
+      mCtx.moveTo(1, -16 + crouch);
+      mCtx.lineTo(4, -21 + crouch); // shielding against wind/snow/storm
+    } else {
+      mCtx.moveTo(0, -16);
+      mCtx.lineTo(stride, -10);
+    }
+    mCtx.stroke();
+
+    // Trekking pole
+    mCtx.strokeStyle = "#cbd5e1";
+    mCtx.lineWidth = 1.2;
+    mCtx.beginPath();
+    mCtx.moveTo(2, -11 + crouch);
+    mCtx.lineTo(7, 1);
+    mCtx.stroke();
+
+    // Head & beanie
+    mCtx.fillStyle = "#eab682";
+    mCtx.beginPath();
+    mCtx.arc(0.5, -21.5 + crouch, 3.2, 0, Math.PI * 2);
+    mCtx.fill();
+
+    mCtx.fillStyle = "#f59e0b";
+    mCtx.beginPath();
+    mCtx.arc(0.5, -22.2 + crouch, 3.3, Math.PI, 0);
+    mCtx.fill();
+
+    mCtx.restore();
+  }
+
+  function renderM(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    const t = now / 1000;
+
+    const badWeather =
+      mState.code >= 95 ||
+      mState.wind >= 40 ||
+      mState.gusts >= 60 ||
+      mState.precip >= 3 ||
+      mState.snowfall > 0 ||
+      (mState.temp !== null && mState.temp <= -5) ||
+      mState.vis < 2000;
+
+    // Advance climbers along trail (slower & bracing in bad weather)
+    const speed = badWeather ? 0.012 : 0.032;
+    mState.climbProgress += speed * dt;
+    if (mState.climbProgress > 0.84) mState.climbProgress = 0.16;
+
+    mCtx.clearRect(0, 0, mW, mH);
+
+    // Sky gradient based on mountain weather
+    const skyGrad = mCtx.createLinearGradient(0, 0, 0, mH);
+    if (mState.code >= 95 || mState.wind >= 45) {
+      skyGrad.addColorStop(0, "#1e293b");
+      skyGrad.addColorStop(1, "#334155");
+    } else if (mState.snowfall > 0 || (mState.temp !== null && mState.temp <= 0)) {
+      skyGrad.addColorStop(0, "#475569");
+      skyGrad.addColorStop(1, "#94a3b8");
+    } else {
+      skyGrad.addColorStop(0, "#2b5876");
+      skyGrad.addColorStop(1, "#4e4376");
+    }
+    mCtx.fillStyle = skyGrad;
+    mCtx.fillRect(0, 0, mW, mH);
+
+    // Distant mountain peaks
+    mCtx.fillStyle = "rgba(15, 23, 42, 0.35)";
+    mCtx.beginPath();
+    mCtx.moveTo(0, mH);
+    mCtx.lineTo(mW * 0.28, mH * 0.32);
+    mCtx.lineTo(mW * 0.52, mH * 0.55);
+    mCtx.lineTo(mW * 0.78, mH * 0.22);
+    mCtx.lineTo(mW, mH * 0.48);
+    mCtx.lineTo(mW, mH);
+    mCtx.closePath();
+    mCtx.fill();
+
+    // Main climbing mountain slope
+    mCtx.fillStyle = "#3b495c";
+    mCtx.beginPath();
+    mCtx.moveTo(0, mH);
+    mCtx.lineTo(0, getSlopeY(0));
+    mCtx.lineTo(mW, getSlopeY(1));
+    mCtx.lineTo(mW, mH);
+    mCtx.closePath();
+    mCtx.fill();
+
+    // Snow ridge along upper slope
+    mCtx.strokeStyle = "rgba(241, 245, 249, 0.75)";
+    mCtx.lineWidth = 3.5;
+    mCtx.beginPath();
+    mCtx.moveTo(mW * 0.12, getSlopeY(0.12) - 1);
+    mCtx.lineTo(mW, getSlopeY(1) - 1);
+    mCtx.stroke();
+
+    // Dashed climbing trail
+    mCtx.save();
+    mCtx.strokeStyle = "rgba(251, 191, 36, 0.65)";
+    mCtx.setLineDash([5, 5]);
+    mCtx.lineWidth = 1.6;
+    mCtx.beginPath();
+    mCtx.moveTo(mW * 0.08, getSlopeY(0.08) + 2);
+    mCtx.lineTo(mW * 0.92, getSlopeY(0.92) + 2);
+    mCtx.stroke();
+    mCtx.restore();
+
+    // Family members climbing together (Father, Mother, Daughter, Son)
+    const base = mState.climbProgress;
+    drawClimber(base + 0.06, 0, 1.0, "#2c5282", "#1e293b", t * 2.2, badWeather);
+    drawClimber(base + 0.02, 1, 0.96, "#b83280", "#2d3748", t * 2.2 + 0.8, badWeather);
+    drawClimber(base - 0.02, 2, 0.78, "#d97706", "#1f2937", t * 2.2 + 1.5, badWeather);
+    drawClimber(base - 0.06, 3, 0.78, "#2f855a", "#1e293b", t * 2.2 + 2.2, badWeather);
+
+    // Bad weather wind/snow/rain streaks on mountain
+    if (badWeather || mState.snowfall > 0 || mState.precip > 0) {
+      mCtx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+      mCtx.lineWidth = 1.2;
+      mState.snowParticles.forEach(p => {
+        p.x += (0.28 + mState.wind * 0.006) * dt;
+        p.y += (0.22 + mState.precip * 0.04) * dt;
+        if (p.x > 1) p.x = 0;
+        if (p.y > 1) p.y = 0;
+        mCtx.beginPath();
+        mCtx.moveTo(p.x * mW, p.y * mH);
+        mCtx.lineTo(p.x * mW + 8, p.y * mH + 6);
+        mCtx.stroke();
+      });
+    }
+
+    requestAnimationFrame(renderM);
+  }
+
+  function update(data) {
+    const c = data?.current || {};
+    mState.temp = c.temperature_2m !== undefined && c.temperature_2m !== null ? Number(c.temperature_2m) : null;
+    mState.wind = Number(c.wind_speed_10m || 0);
+    mState.gusts = Number(c.wind_gusts_10m || 0);
+    mState.vis = Number(c.visibility || 10000);
+    mState.code = Number(c.weather_code || 0);
+    mState.precip = Number(c.precipitation || 0);
+    mState.snowfall = Number(c.snowfall || 0);
+
+    const tempEl = document.getElementById("mountainTemp");
+    const condEl = document.getElementById("mountainCondLabel");
+    const reactEl = document.getElementById("mountainFamilyReaction");
+
+    if (tempEl) {
+      tempEl.textContent = mState.temp !== null ? `${Math.round(mState.temp)}°` : "--°";
+    }
+    if (condEl) {
+      condEl.textContent = getWeather(mState.code)[0];
+    }
+
+    // Family reaction to bad mountain weather
+    let reaction = "Family climbing steadily along the mountain trail.";
+    if (mState.code >= 95) {
+      reaction = "Thunderstorm on peak! Family crouching low & descending away from ridge.";
+    } else if (mState.wind >= 45 || mState.gusts >= 65) {
+      reaction = "Strong mountain gusts! Family leaning into wind & holding poles tight.";
+    } else if (mState.snowfall > 0 || (mState.temp !== null && mState.temp <= -5)) {
+      reaction = "Frigid snow & cold! Family bundled up, shielding faces & moving carefully.";
+    } else if (mState.precip >= 2 || mState.vis < 2000) {
+      reaction = "Rain / low visibility! Family staying close together & watching footing.";
+    }
+
+    if (reactEl) {
+      reactEl.textContent = reaction;
+    }
+  }
+
+  window.addEventListener("resize", resizeM);
+  resizeM();
+  requestAnimationFrame(renderM);
+
+  return { update };
 })();
 
 function makeParticles(){
@@ -3624,6 +4238,7 @@ async function loadMountainForecast(place){
     const current=data.current;
 
     state.mountain=data;
+    MountainClimbEngine.update(data);
 
     const name=[
       place.name,
