@@ -196,8 +196,8 @@ button:focus-visible,input:focus-visible{
   content:"";
   position:absolute;inset:0;z-index:-3;
   background:
-    linear-gradient(90deg,rgba(8,10,14,.78) 0%,rgba(8,10,14,.28) 45%,rgba(8,10,14,.05) 100%),
-    linear-gradient(0deg,rgba(8,10,14,.45) 0%,transparent 45%);
+    linear-gradient(90deg,rgba(8,10,14,.78) 0%,rgba(8,10,14,.26) 44%,rgba(8,10,14,.04) 100%),
+    linear-gradient(0deg,rgba(8,10,14,.40) 0%,transparent 42%);
   pointer-events:none;
 }
 
@@ -1432,9 +1432,17 @@ function getWeather(code){
 }
 
 /* =====================================================
-   LIVING WEATHER DIORAMA & AUDIO ENGINE
-   (Realistic Clouds, Forest Cabin, Dynamic Reactions,
-    Puddles, Snow Shoveling, Gardening, Hail, Thunder)
+   ULTRA-REALISTIC BOTANICAL & WEATHER ENGINE
+   - Individual detailed Maple (5-lobed) & Chinar leaves
+   - Curved natural branches with smooth organic bends
+   - Seasonal & Temperature leaf lifecycle:
+       > 15°C : Lush vibrant green leaves
+       <= 10°C : Autumn crimson / scarlet / amber leaves
+       <= 7°C  : Leaves shed & drift with real wind direction
+       Winter / Snow : Bare branches, snow cover, shoveling
+   - Dense surrounding pine forest & forest mist/fog
+   - Real wind direction vector (West -> pushes right, East -> pushes left, etc.)
+   - Single human villager with natural human proportions & actions
 ===================================================== */
 
 const SceneEngine = (() => {
@@ -1446,37 +1454,47 @@ const SceneEngine = (() => {
   let W = 800, H = 320;
   let lastTime = performance.now();
 
-  // Weather & Environment Parameters (Smoothly interpolated)
   const env = {
     code: 2,
     isDay: 1,
-    windSpeed: 10,
+    temp: 18,
+    windSpeed: 12,
+    windDirDeg: 270, // 270 = West wind (blows toward East / right)
     aqi: 40,
+
     // Targets
     targetCloudCover: 0.4,
     targetRainIntensity: 0,
     targetSnowIntensity: 0,
     targetHailIntensity: 0,
     targetThunder: 0,
-    targetSnowAccum: 0,
-    targetPuddleLevel: 0,
+    targetFog: 0,
     targetDust: 0,
     targetLight: 1,
-    // Current smoothed values
+
+    // Smoothed state
     cloudCover: 0.4,
     rainIntensity: 0,
     snowIntensity: 0,
     hailIntensity: 0,
     thunder: 0,
-    snowAccum: 0,     // 0 to 1
-    puddleLevel: 0,   // 0 to 1
-    dust: 0,          // 0 to 1
-    light: 1,         // 1 = day, 0 = night
+    fog: 0,
+    dust: 0,
+    light: 1,
+
+    // Seasonal & temperature foliage state:
+    // foliageRatio: 1.0 (full canopy) -> 0.0 (bare branches)
+    // autumnMix:   0.0 (lush green > 15C) -> 1.0 (deep red/crimson <= 10C)
+    foliageRatio: 1.0,
+    autumnMix: 0.0,
+    snowAccum: 0.0,
+    puddleLevel: 0.0,
+
     lightningTimer: 0,
     lightningBolts: []
   };
 
-  // Web Audio Synthesizer for Rain, Wind, Thunder, Hail
+  // Web Audio FX
   const AudioFX = {
     ctx: null,
     enabled: false,
@@ -1488,7 +1506,6 @@ const SceneEngine = (() => {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
 
-      // Create pink/white noise buffer
       const bufferSize = this.ctx.sampleRate * 3;
       const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -1505,26 +1522,24 @@ const SceneEngine = (() => {
         b6 = white * 0.115926;
       }
 
-      // Rain channel
       const rainSrc = this.ctx.createBufferSource();
       rainSrc.buffer = buffer;
       rainSrc.loop = true;
       const rainFilter = this.ctx.createBiquadFilter();
       rainFilter.type = "bandpass";
-      rainFilter.frequency.value = 1100;
-      rainFilter.Q.value = 0.6;
+      rainFilter.frequency.value = 1150;
+      rainFilter.Q.value = 0.65;
       this.rainGain = this.ctx.createGain();
       this.rainGain.gain.value = 0;
       rainSrc.connect(rainFilter).connect(this.rainGain).connect(this.ctx.destination);
       rainSrc.start();
 
-      // Wind channel
       const windSrc = this.ctx.createBufferSource();
       windSrc.buffer = buffer;
       windSrc.loop = true;
       const windFilter = this.ctx.createBiquadFilter();
       windFilter.type = "lowpass";
-      windFilter.frequency.value = 320;
+      windFilter.frequency.value = 280;
       this.windGain = this.ctx.createGain();
       this.windGain.gain.value = 0;
       windSrc.connect(windFilter).connect(this.windGain).connect(this.ctx.destination);
@@ -1545,7 +1560,7 @@ const SceneEngine = (() => {
       if (!this.enabled || !this.ctx) return;
       const now = this.ctx.currentTime;
       const rVol = Math.min(0.45, rainLevel * 0.4);
-      const wVol = Math.min(0.35, Math.max(0, (windSpeed - 8) / 60) * 0.35);
+      const wVol = Math.min(0.35, Math.max(0, (windSpeed - 6) / 55) * 0.35);
       this.rainGain.gain.setTargetAtTime(rVol, now, 0.4);
       this.windGain.gain.setTargetAtTime(wVol, now, 0.4);
     },
@@ -1576,13 +1591,13 @@ const SceneEngine = (() => {
       src.start(now);
     },
     playHailPing() {
-      if (!this.enabled || !this.ctx || Math.random() > 0.15) return;
+      if (!this.enabled || !this.ctx || Math.random() > 0.14) return;
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = "triangle";
-      osc.frequency.setValueAtTime(1400 + Math.random() * 900, now);
-      gain.gain.setValueAtTime(0.03, now);
+      osc.frequency.setValueAtTime(1450 + Math.random() * 850, now);
+      gain.gain.setValueAtTime(0.025, now);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
       osc.connect(gain).connect(this.ctx.destination);
       osc.start(now);
@@ -1592,26 +1607,131 @@ const SceneEngine = (() => {
 
   soundBtn.addEventListener("click", () => AudioFX.toggle());
 
-  // Entities
+  // Scene Collections
   let clouds = [];
+  let pines = [];
+  let deciduousTrees = [];
   let raindrops = [];
   let snowflakes = [];
   let hailstones = [];
+  let fallingLeaves = [];
   let splashes = [];
   let smokeParticles = [];
+  let fogWisps = [];
   let birds = [];
   let flowers = [];
-  let leafClusters = [];
 
-  // Villager Autonomous AI State
+  // Single Villager AI
   const villager = {
-    x: 0.72,          // normalized X (0..1)
-    targetX: 0.72,
-    state: "inside",  // inside, walking, gardening, shoveling, running_home
+    x: 0.73,
+    targetX: 0.73,
+    facing: 1,
+    state: "inside", // inside, walking, gardening, shoveling, running_home
     animTime: 0,
-    actionTimer: 0,
-    pathCleared: 0    // 0 to 1 snow cleared on path
+    actionTimer: 1.5,
+    pathCleared: 0
   };
+
+  // Compute horizontal wind push (-1 = strongly left/Westward, +1 = strongly right/Eastward)
+  // Meteorological wind_direction_10m: 270° = from West (blows East +X), 90° = from East (blows West -X)
+  function getWindPushX() {
+    const rad = ((env.windDirDeg || 270) * Math.PI) / 180;
+    // Meteorological wind blows *toward* (windDirDeg + 180°)
+    const blowToX = -Math.sin(rad);
+    const strength = Math.min(1.6, Math.max(0.15, (env.windSpeed || 10) / 18));
+    return blowToX * strength;
+  }
+
+  // Build organic curved tree with individual detailed Maple or Chinar leaves
+  function createDetailedTree(xNorm, yOffset, species, scale, seedOffset) {
+    const rng = (() => {
+      let s = (seedOffset * 9301 + 49297) % 233280;
+      return () => {
+        s = (s * 9301 + 49297) % 233280;
+        return s / 233280;
+      };
+    })();
+
+    const branches = [];
+    const leaves = [];
+
+    // Primary trunk curve (slight natural organic S-bend)
+    const trunkHeight = (species === "chinar" ? 54 : 46) * scale;
+    const trunkCurve = (rng() - 0.5) * 14 * scale;
+
+    // Generate curved branches & sub-twigs
+    const mainAngles = species === "chinar"
+      ? [-2.35, -1.95, -1.57, -1.18, -0.78]
+      : [-2.25, -1.85, -1.55, -1.22, -0.85];
+
+    mainAngles.forEach((baseAngle, bIdx) => {
+      const startY = -trunkHeight * (0.55 + (bIdx % 2) * 0.22);
+      const startX = trunkCurve * (0.65 + (bIdx % 2) * 0.2);
+      const len = (24 + rng() * 14) * scale;
+      const bend = (rng() - 0.5) * 0.45;
+      const endX = startX + Math.cos(baseAngle + bend) * len;
+      const endY = startY + Math.sin(baseAngle + bend) * len;
+      const ctrlX = (startX + endX) * 0.5 + (rng() - 0.5) * 8 * scale;
+      const ctrlY = (startY + endY) * 0.5 - 5 * scale;
+
+      branches.push({
+        sx: startX, sy: startY,
+        cx: ctrlX, cy: ctrlY,
+        ex: endX, ey: endY,
+        width: (4.2 - Math.abs(baseAngle + 1.57) * 0.9) * scale,
+        flex: 0.7 + rng() * 0.5
+      });
+
+      // Secondary curved twigs branching off each main branch
+      const twigCount = 3;
+      for (let t = 0; t < twigCount; t++) {
+        const ratio = 0.55 + t * 0.22;
+        const tsx = (1 - ratio) * (1 - ratio) * startX + 2 * (1 - ratio) * ratio * ctrlX + ratio * ratio * endX;
+        const tsy = (1 - ratio) * (1 - ratio) * startY + 2 * (1 - ratio) * ratio * ctrlY + ratio * ratio * endY;
+        const tAngle = baseAngle + (t % 2 === 0 ? -0.55 : 0.55) + (rng() - 0.5) * 0.25;
+        const tLen = (11 + rng() * 8) * scale;
+        const tex = tsx + Math.cos(tAngle) * tLen;
+        const tey = tsy + Math.sin(tAngle) * tLen;
+
+        branches.push({
+          sx: tsx, sy: tsy,
+          cx: (tsx + tex) * 0.5, cy: (tsy + tey) * 0.5 - 2 * scale,
+          ex: tex, ey: tey,
+          width: 1.8 * scale,
+          flex: 1.0 + rng() * 0.4
+        });
+
+        // Attach individual leaves along each twig & branch tip
+        const leafPerTwig = species === "maple" ? 7 : 6;
+        for (let l = 0; l < leafPerTwig; l++) {
+          const lr = 0.35 + (l / leafPerTwig) * 0.75;
+          const lx = tsx + (tex - tsx) * lr + (rng() - 0.5) * 9 * scale;
+          const ly = tsy + (tey - tsy) * lr + (rng() - 0.5) * 9 * scale;
+          leaves.push({
+            bx: lx,
+            by: ly,
+            size: (species === "maple" ? 4.4 + rng() * 2.2 : 5.2 + rng() * 2.4) * scale,
+            baseRot: rng() * Math.PI * 2,
+            phase: rng() * Math.PI * 2,
+            shedOrder: rng(), // determines order when shedding
+            hueShift: (rng() - 0.5) * 0.25
+          });
+        }
+      }
+    });
+
+    return {
+      xNorm,
+      yOffset,
+      species,
+      scale,
+      trunkHeight,
+      trunkCurve,
+      branches,
+      leaves,
+      swayPhase: rng() * Math.PI * 2
+    };
+  }
 
   function resize() {
     const rect = canvas.parentElement.getBoundingClientRect();
@@ -1626,64 +1746,77 @@ const SceneEngine = (() => {
   function initEntities() {
     // Volumetric Multi-Puff Clouds
     clouds = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 9; i++) {
       const puffs = [];
       const puffCount = 6 + Math.floor(Math.random() * 5);
       for (let p = 0; p < puffCount; p++) {
         puffs.push({
-          dx: (p - puffCount / 2) * (18 + Math.random() * 10),
-          dy: (Math.random() - 0.5) * 18 - (p === Math.floor(puffCount/2) ? 10 : 0),
-          r: 22 + Math.random() * 22
+          dx: (p - puffCount / 2) * (17 + Math.random() * 9),
+          dy: (Math.random() - 0.5) * 16 - (p === Math.floor(puffCount / 2) ? 9 : 0),
+          r: 20 + Math.random() * 20
         });
       }
       clouds.push({
         x: Math.random() * 1.4 - 0.2,
-        y: 0.06 + (i % 4) * 0.075 + Math.random() * 0.03,
-        scale: 0.65 + (i % 3) * 0.32,
-        speed: 0.006 + Math.random() * 0.01,
+        y: 0.05 + (i % 4) * 0.07 + Math.random() * 0.025,
+        scale: 0.62 + (i % 3) * 0.3,
+        speed: 0.007 + Math.random() * 0.011,
         puffs
       });
     }
 
-    // Lush Round Broadleaf Tree Foliage Clusters (beside cabin)
-    leafClusters = [];
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < 65; i++) {
-      const r = Math.sqrt(i / 65) * 42;
-      const theta = i * goldenAngle;
-      leafClusters.push({
-        dx: Math.cos(theta) * r * 1.15,
-        dy: Math.sin(theta) * r * 0.92,
-        size: 9 + (i % 5) * 2.5,
-        shade: (i % 3),
-        phase: Math.random() * Math.PI * 2
-      });
-    }
+    // Abundant Pine Forest surrounding the cabin (back row, flanks, and forest edge)
+    pines = [
+      { xNorm: 0.44, yOff: -1, scale: 0.62, phase: 0.3 },
+      { xNorm: 0.49, yOff: 0,  scale: 0.76, phase: 1.1 },
+      { xNorm: 0.54, yOff: -1, scale: 0.68, phase: 2.0 },
+      { xNorm: 0.59, yOff: 1,  scale: 0.86, phase: 0.7 },
+      { xNorm: 0.64, yOff: -1, scale: 0.72, phase: 1.8 },
+      { xNorm: 0.69, yOff: 0,  scale: 0.80, phase: 2.6 },
+      { xNorm: 0.85, yOff: -1, scale: 0.78, phase: 0.5 },
+      { xNorm: 0.89, yOff: 1,  scale: 0.94, phase: 1.4 },
+      { xNorm: 0.93, yOff: 0,  scale: 0.84, phase: 2.2 },
+      { xNorm: 0.97, yOff: 2,  scale: 0.70, phase: 3.1 }
+    ];
 
-    // Yard Flowers (bloom when sunny & cared for by villager)
+    // 1. Maple tree right beside the cabin + 2 deciduous trees (Chinar & Maple) below/in front of cabin yard
+    deciduousTrees = [
+      createDetailedTree(0.815, 2,  "maple",  0.95, 11), // Beside cabin
+      createDetailedTree(0.51,  12, "chinar", 0.88, 27), // Lower yard Chinar
+      createDetailedTree(0.61,  14, "maple",  0.80, 43)  // Lower yard Maple
+    ];
+
+    // Forest Mist Wisps
+    fogWisps = Array.from({ length: 14 }, (_, i) => ({
+      x: Math.random() * 1.2 - 0.1,
+      y: 0.46 + (i % 5) * 0.095,
+      rx: 65 + Math.random() * 85,
+      ry: 14 + Math.random() * 14,
+      speed: 0.012 + Math.random() * 0.015,
+      phase: Math.random() * Math.PI * 2
+    }));
+
+    // Yard Flowers
     flowers = [];
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 12; i++) {
       flowers.push({
-        xNorm: 0.46 + (i * 0.024) + (Math.random() * 0.01),
-        yOffset: 6 + (i % 3) * 5,
-        color: ["#ff6b8b", "#ffd166", "#ff9f43", "#a29bfe", "#ffffff"][i % 5],
-        bloom: 0.6,
+        xNorm: 0.47 + i * 0.025 + (Math.random() - 0.5) * 0.01,
+        yOffset: 7 + (i % 3) * 4,
+        color: ["#ff6b8b", "#ffd166", "#ff9f43", "#a29bfe", "#fff3b0"][i % 5],
+        bloom: 0.65,
         swayPhase: Math.random() * Math.PI * 2
       });
     }
 
-    // Birds for clear sunny days
-    birds = [];
-    for (let i = 0; i < 4; i++) {
-      birds.push({
-        x: Math.random(),
-        y: 0.14 + Math.random() * 0.15,
-        speed: 0.03 + Math.random() * 0.02,
-        wingPhase: Math.random() * Math.PI * 2
-      });
-    }
+    // Birds
+    birds = Array.from({ length: 4 }, (_, i) => ({
+      x: Math.random(),
+      y: 0.13 + i * 0.035,
+      speed: 0.03 + Math.random() * 0.02,
+      wingPhase: Math.random() * Math.PI * 2
+    }));
 
-    // Precipitation Pools
+    // Precipitation
     raindrops = Array.from({ length: 160 }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -1691,10 +1824,10 @@ const SceneEngine = (() => {
       speed: 1.4 + Math.random() * 0.8
     }));
 
-    snowflakes = Array.from({ length: 110 }, () => ({
+    snowflakes = Array.from({ length: 115 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: 1.5 + Math.random() * 2.8,
+      r: 1.5 + Math.random() * 2.6,
       speed: 0.14 + Math.random() * 0.16,
       drift: Math.random() * Math.PI * 2
     }));
@@ -1702,27 +1835,31 @@ const SceneEngine = (() => {
     hailstones = Array.from({ length: 75 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: 2.2 + Math.random() * 2.2,
+      r: 2.2 + Math.random() * 2.0,
       speed: 1.9 + Math.random() * 0.7,
       bounced: false,
       vy: 0,
       vx: 0
     }));
+
+    fallingLeaves = [];
   }
 
-  function setWeather(code, isDay, windSpeed = 10, aqi = 40) {
+  function setWeather(code, isDay, windSpeed = 12, windDirDeg = 270, temp = 18, aqi = 40) {
     env.code = code;
     env.isDay = isDay ? 1 : 0;
-    env.windSpeed = windSpeed || 10;
-    env.aqi = aqi || 40;
+    env.windSpeed = windSpeed ?? 12;
+    env.windDirDeg = windDirDeg ?? 270;
+    env.temp = temp ?? 18;
+    env.aqi = aqi ?? 40;
     env.targetLight = isDay ? 1 : 0;
 
-    // Reset targets
     env.targetCloudCover = 0.15;
     env.targetRainIntensity = 0;
     env.targetSnowIntensity = 0;
     env.targetHailIntensity = 0;
     env.targetThunder = 0;
+    env.targetFog = 0;
     env.targetDust = (aqi && aqi > 130) ? Math.min(1, (aqi - 120) / 180) : 0;
 
     if (code === 0) {
@@ -1731,30 +1868,37 @@ const SceneEngine = (() => {
       env.targetCloudCover = 0.3;
     } else if (code === 2) {
       env.targetCloudCover = 0.58;
-    } else if (code === 3 || code === 45 || code === 48) {
-      env.targetCloudCover = 0.95;
+    } else if (code === 3) {
+      env.targetCloudCover = 0.92;
+      env.targetFog = 0.25;
+    } else if (code === 45 || code === 48) {
+      env.targetCloudCover = 0.85;
+      env.targetFog = 0.95;
     } else if ([51, 53, 55, 80].includes(code)) {
       env.targetCloudCover = 0.85;
       env.targetRainIntensity = 0.45;
+      env.targetFog = 0.35;
     } else if ([61, 63, 81].includes(code)) {
       env.targetCloudCover = 0.95;
       env.targetRainIntensity = 0.75;
+      env.targetFog = 0.3;
     } else if ([65, 82].includes(code)) {
       env.targetCloudCover = 1.0;
       env.targetRainIntensity = 1.0;
+      env.targetFog = 0.4;
     } else if ([56, 57, 66, 67].includes(code)) {
-      // Freezing rain / Sleet (Snow + Rain mix)
       env.targetCloudCover = 0.95;
       env.targetRainIntensity = 0.6;
       env.targetSnowIntensity = 0.5;
     } else if ([71, 73, 85].includes(code)) {
       env.targetCloudCover = 0.9;
       env.targetSnowIntensity = 0.65;
+      env.targetFog = 0.3;
     } else if ([75, 86].includes(code)) {
       env.targetCloudCover = 1.0;
       env.targetSnowIntensity = 1.0;
+      env.targetFog = 0.4;
     } else if (code === 77) {
-      // Snow grains / small hail
       env.targetCloudCover = 0.9;
       env.targetSnowIntensity = 0.4;
       env.targetHailIntensity = 0.6;
@@ -1763,7 +1907,6 @@ const SceneEngine = (() => {
       env.targetRainIntensity = 0.95;
       env.targetThunder = 1.0;
     } else if ([96, 99].includes(code)) {
-      // Thunderstorm with hail
       env.targetCloudCover = 1.0;
       env.targetRainIntensity = 0.85;
       env.targetHailIntensity = 1.0;
@@ -1775,7 +1918,6 @@ const SceneEngine = (() => {
     env.lightningTimer = 0.28;
     AudioFX.playThunder();
 
-    // Generate jagged lightning bolt
     const startX = W * (0.35 + Math.random() * 0.5);
     let cx = startX;
     let cy = H * 0.08;
@@ -1788,101 +1930,224 @@ const SceneEngine = (() => {
     env.lightningBolts.push({ pts, alpha: 1.0 });
   }
 
-  function updateVillager(dt, groundY) {
-    const cabinDoorX = 0.75;
-    const isNight = env.light < 0.35;
-    const isStormOrHeavyRain = env.rainIntensity > 0.35 || env.hailIntensity > 0.2 || env.thunder > 0.3;
-    const isSnowingHeavily = env.snowIntensity > 0.55;
+  // Draw an individual detailed 5-lobed Maple leaf or serrated Chinar leaf
+  function drawDetailedLeaf(x, y, size, rot, species, color, alpha = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.fillStyle = color;
 
-    villager.animTime += dt * 4.5;
-    villager.actionTimer -= dt;
+    if (species === "maple") {
+      // Classic 5-pointed palmate maple leaf silhouette
+      const lobes = 5;
+      ctx.beginPath();
+      for (let i = 0; i < lobes; i++) {
+        const angle = -Math.PI * 0.85 + (i / (lobes - 1)) * Math.PI * 0.7;
+        const tipScale = (i === 1 || i === 3) ? 1.05 : (i === 2 ? 1.22 : 0.78);
+        const tx = Math.cos(angle) * size * tipScale;
+        const ty = Math.sin(angle) * size * tipScale;
+        const midAngle = angle + (Math.PI * 0.7) / ((lobes - 1) * 2);
+        const mx = Math.cos(midAngle) * size * 0.42;
+        const my = Math.sin(midAngle) * size * 0.42;
 
-    // Decision Tree: Reactions to Weather & Time of Day
-    if (isNight || isStormOrHeavyRain || isSnowingHeavily) {
-      // Go inside the warm cabin!
-      if (villager.state !== "inside") {
-        villager.targetX = cabinDoorX;
-        villager.state = "running_home";
-        if (Math.abs(villager.x - cabinDoorX) < 0.015) {
-          villager.x = cabinDoorX;
-          villager.state = "inside";
-        }
+        if (i === 0) ctx.moveTo(0, size * 0.35);
+        ctx.lineTo(tx, ty);
+        if (i < lobes - 1) ctx.lineTo(mx, my);
       }
+      ctx.closePath();
+      ctx.fill();
+
+      // Delicate central vein
+      ctx.strokeStyle = "rgba(255, 240, 200, 0.25)";
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(0, size * 0.35);
+      ctx.lineTo(0, -size * 0.85);
+      ctx.stroke();
     } else {
-      // Daytime & Safe Weather: Come outside and do autonomous chores!
-      if (villager.state === "inside") {
-        if (villager.actionTimer <= 0) {
-          villager.state = "walking";
-          if (env.snowAccum > 0.25 && villager.pathCleared < 0.9) {
-            villager.targetX = 0.64; // Go shovel snow on the path
-          } else {
-            villager.targetX = 0.52 + Math.random() * 0.16; // Go tend the garden
-          }
-          villager.actionTimer = 4 + Math.random() * 4;
-        }
-      } else if (villager.state === "walking" || villager.state === "running_home") {
-        if (Math.abs(villager.x - villager.targetX) < 0.01) {
-          if (env.snowAccum > 0.25 && villager.pathCleared < 0.95) {
-            villager.state = "shoveling";
-            villager.actionTimer = 5;
-          } else if (env.rainIntensity < 0.15) {
-            villager.state = "gardening";
-            villager.actionTimer = 6;
-          } else {
-            villager.state = "walking";
-            villager.targetX = 0.5 + Math.random() * 0.22;
-          }
-        }
-      } else if (villager.state === "shoveling") {
-        villager.pathCleared = Math.min(1, villager.pathCleared + dt * 0.18);
-        // Toss snow particles while shoveling
-        if (Math.random() < 0.25) {
-          splashes.push({
-            x: villager.x * W - 12,
-            y: groundY + 4,
-            vx: -25 - Math.random() * 25,
-            vy: -35 - Math.random() * 25,
-            alpha: 1,
-            isSnow: true
-          });
-        }
-        if (villager.pathCleared >= 0.98 || env.snowAccum < 0.15 || villager.actionTimer <= 0) {
-          villager.state = "walking";
-          villager.targetX = 0.54 + Math.random() * 0.15;
-        }
-      } else if (villager.state === "gardening") {
-        // Nurture flowers so they bloom brightly in the sun
-        flowers.forEach(f => {
-          if (Math.abs(f.xNorm - villager.x) < 0.08) {
-            f.bloom = Math.min(1.25, f.bloom + dt * 0.25);
-          }
-        });
-        if (villager.actionTimer <= 0) {
-          villager.state = "walking";
-          villager.targetX = 0.48 + Math.random() * 0.25;
-        }
-      }
+      // Chinar (Oriental Plane) broad lobed leaf with fine notches
+      ctx.beginPath();
+      ctx.moveTo(0, size * 0.35);
+      ctx.bezierCurveTo(-size * 1.1, size * 0.1, -size * 1.15, -size * 0.65, -size * 0.45, -size * 0.75);
+      ctx.lineTo(-size * 0.35, -size * 0.5);
+      ctx.lineTo(-size * 0.15, -size * 0.95);
+      ctx.lineTo(0, -size * 0.72);
+      ctx.lineTo(size * 0.15, -size * 0.95);
+      ctx.lineTo(size * 0.35, -size * 0.5);
+      ctx.lineTo(size * 0.45, -size * 0.75);
+      ctx.bezierCurveTo(size * 1.15, -size * 0.65, size * 1.1, size * 0.1, 0, size * 0.35);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // Move villager toward targetX
-    if (villager.state !== "inside") {
-      const speed = villager.state === "running_home" ? 0.095 : 0.042;
-      const diff = villager.targetX - villager.x;
-      if (Math.abs(diff) > 0.005) {
-        villager.x += Math.sign(diff) * Math.min(Math.abs(diff), speed * dt);
-      }
+    ctx.restore();
+  }
+
+  function getLeafColor(autumnMix, hueShift, isNight) {
+    // autumnMix 0 => vibrant summer green (> 15°C)
+    // autumnMix 1 => rich autumn crimson / scarlet / warm amber (<= 10°C)
+    if (autumnMix < 0.05) {
+      if (isNight) return hueShift > 0 ? "#183824" : "#122b1c";
+      return hueShift > 0.05 ? "#469e48" : (hueShift < -0.05 ? "#2d7a3e" : "#388e43");
+    }
+    const autumnPalette = isNight
+      ? ["#5c1914", "#6e2712", "#753d14"]
+      : ["#c92a2a", "#e03131", "#e8590c", "#d9480f"];
+    const idx = Math.abs(Math.floor((hueShift + 0.25) * 12)) % autumnPalette.length;
+    return autumnPalette[idx];
+  }
+
+  function drawDeciduousTree(tree, time, windPushX) {
+    const isNight = env.light < 0.4;
+    const baseX = tree.xNorm * W;
+    const baseY = (H - 22) + tree.yOffset;
+    const windBend = windPushX * (3.5 + Math.sin(time * 2.4 + tree.swayPhase) * 1.8);
+
+    ctx.save();
+    ctx.translate(baseX, baseY);
+
+    // Organic curved trunk
+    const barkColor = isNight ? "#211610" : "#4f3524";
+    ctx.strokeStyle = barkColor;
+    ctx.lineCap = "round";
+    ctx.lineWidth = 7.5 * tree.scale;
+    ctx.beginPath();
+    ctx.moveTo(0, 2);
+    ctx.quadraticCurveTo(
+      tree.trunkCurve * 0.5 + windBend * 0.25,
+      -tree.trunkHeight * 0.5,
+      tree.trunkCurve + windBend * 0.55,
+      -tree.trunkHeight
+    );
+    ctx.stroke();
+
+    // Natural curved branches & twigs (clearly visible as leaves thin out or shed)
+    tree.branches.forEach(br => {
+      const flex = br.flex * windBend;
+      const flutter = Math.sin(time * 3.1 + br.ex * 0.05) * 0.9;
+      ctx.strokeStyle = barkColor;
+      ctx.lineWidth = br.width;
+      ctx.beginPath();
+      ctx.moveTo(br.sx, br.sy);
+      ctx.quadraticCurveTo(
+        br.cx + flex * 0.6,
+        br.cy + flutter * 0.5,
+        br.ex + flex,
+        br.ey + flutter
+      );
+      ctx.stroke();
+    });
+
+    // Individual leaves on branches
+    tree.leaves.forEach(lf => {
+      // If leaf's shedOrder exceeds foliageRatio, it is currently shed
+      if (lf.shedOrder > env.foliageRatio) return;
+
+      const leafWindX = windPushX * (4.2 + Math.sin(time * 3.5 + lf.phase) * 2.2);
+      const leafWindY = Math.cos(time * 2.9 + lf.phase) * 1.5;
+      const lx = lf.bx + leafWindX;
+      const ly = lf.by + leafWindY;
+      const rot = lf.baseRot + Math.sin(time * 2.8 + lf.phase) * 0.25 + windPushX * 0.35;
+      const color = getLeafColor(env.autumnMix, lf.hueShift, isNight);
+
+      drawDetailedLeaf(lx, ly, lf.size, rot, tree.species, color, 0.95);
+    });
+
+    ctx.restore();
+
+    // Spawn airborne falling leaves when shedding (foliageRatio < 0.95 and > 0.02) or in breezy autumn
+    const sheddingActive = (env.foliageRatio > 0.03 && env.foliageRatio < 0.96) ||
+      (env.autumnMix > 0.45 && Math.abs(windPushX) > 0.35);
+    if (sheddingActive && fallingLeaves.length < 38 && Math.random() < 0.16) {
+      const sampleLeaf = tree.leaves[Math.floor(Math.random() * tree.leaves.length)];
+      fallingLeaves.push({
+        x: baseX + sampleLeaf.bx,
+        y: baseY + sampleLeaf.by,
+        size: sampleLeaf.size * 0.95,
+        species: tree.species,
+        color: getLeafColor(Math.max(0.5, env.autumnMix), sampleLeaf.hueShift, isNight),
+        rot: sampleLeaf.baseRot,
+        rotSpeed: (Math.random() - 0.5) * 4,
+        vy: 14 + Math.random() * 14,
+        swayPhase: Math.random() * Math.PI * 2
+      });
     }
   }
 
-  function drawVolumetricClouds(dt, windFactor) {
+  function updateAndDrawFallingLeaves(dt, time, windPushX, groundY) {
+    for (let i = fallingLeaves.length - 1; i >= 0; i--) {
+      const fl = fallingLeaves[i];
+      fl.y += fl.vy * dt;
+      fl.x += (windPushX * 32 + Math.sin(time * 3 + fl.swayPhase) * 16) * dt;
+      fl.rot += fl.rotSpeed * dt;
+
+      if (fl.y >= groundY + 12 || fl.x < -20 || fl.x > W + 20) {
+        fallingLeaves.splice(i, 1);
+        continue;
+      }
+
+      drawDetailedLeaf(fl.x, fl.y, fl.size, fl.rot, fl.species, fl.color, 0.9);
+    }
+  }
+
+  function drawPineTree(x, baseY, scale, windPushX, time, phase) {
+    const isNight = env.light < 0.4;
+    const snow = env.snowAccum;
+    const sway = windPushX * (2.2 + Math.sin(time * 2.2 + phase) * 1.1);
+
+    ctx.save();
+    ctx.translate(x, baseY);
+
+    ctx.fillStyle = isNight ? "#1a130e" : "#3b281c";
+    ctx.fillRect(-3 * scale, -16 * scale, 6 * scale, 16 * scale);
+
+    const tiers = 4;
+    for (let t = 0; t < tiers; t++) {
+      const tierY = -14 * scale - t * (14 * scale);
+      const tierW = (23 - t * 4) * scale;
+      const tierH = (21 - t * 1.8) * scale;
+      const tierSway = sway * (t + 1) * 0.55;
+
+      ctx.fillStyle = isNight
+        ? (t % 2 === 0 ? "#0e221b" : "#132c23")
+        : (t % 2 === 0 ? "#1b4733" : "#235941");
+
+      ctx.beginPath();
+      ctx.moveTo(tierSway, tierY - tierH);
+      ctx.lineTo(-tierW + tierSway * 0.5, tierY);
+      ctx.lineTo(tierW + tierSway * 0.5, tierY);
+      ctx.closePath();
+      ctx.fill();
+
+      if (snow > 0.08) {
+        ctx.fillStyle = isNight
+          ? `rgba(195,212,232,${snow * 0.75})`
+          : `rgba(248,252,255,${snow * 0.95})`;
+        ctx.beginPath();
+        ctx.moveTo(tierSway, tierY - tierH);
+        ctx.lineTo(-tierW * 0.62 + tierSway * 0.6, tierY - tierH * 0.38);
+        ctx.lineTo(0 + tierSway * 0.6, tierY - tierH * 0.35);
+        ctx.lineTo(tierW * 0.62 + tierSway * 0.6, tierY - tierH * 0.38);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawVolumetricClouds(dt, windPushX) {
+    const dirSign = Math.abs(windPushX) < 0.08 ? 1 : Math.sign(windPushX);
+    const speedMag = Math.max(0.004, Math.abs(windPushX) * 0.016);
+
     clouds.forEach((c, idx) => {
-      // Visibility based on cloudCover
       const threshold = idx / clouds.length;
-      const activeAlpha = Math.max(0, Math.min(1, (env.cloudCover - threshold * 0.75) * 2.5));
+      const activeAlpha = Math.max(0, Math.min(1, (env.cloudCover - threshold * 0.72) * 2.5));
       if (activeAlpha <= 0.02) return;
 
-      c.x += (c.speed * windFactor) * dt;
-      if (c.x > 1.25) c.x = -0.28;
+      c.x += dirSign * speedMag * dt;
+      if (c.x > 1.28) c.x = -0.28;
+      if (c.x < -0.28) c.x = 1.28;
 
       const cx = c.x * W;
       const cy = c.y * H;
@@ -1892,15 +2157,13 @@ const SceneEngine = (() => {
       ctx.scale(c.scale, c.scale);
       ctx.globalAlpha = activeAlpha * 0.92;
 
-      // Realistic 3D Cloud Shading (Lit top + Dark rain-laden base)
       const isStorm = env.rainIntensity > 0.4 || env.thunder > 0.3;
       const isNight = env.light < 0.4;
 
-      let topColor = isNight ? "#3a4559" : (isStorm ? "#5d6875" : "#ffffff");
-      let midColor = isNight ? "#262e3d" : (isStorm ? "#3c4552" : "#dce4ed");
-      let botColor = isNight ? "#171c26" : (isStorm ? "#232933" : "#9aa7b8");
+      const topColor = isNight ? "#3a4559" : (isStorm ? "#5d6875" : "#ffffff");
+      const midColor = isNight ? "#262e3d" : (isStorm ? "#3c4552" : "#dce4ed");
+      const botColor = isNight ? "#171c26" : (isStorm ? "#232933" : "#9aa7b8");
 
-      // Draw shadow base puffs first
       c.puffs.forEach(p => {
         const grad = ctx.createRadialGradient(p.dx, p.dy - p.r * 0.3, p.r * 0.1, p.dx, p.dy, p.r);
         grad.addColorStop(0, topColor);
@@ -1917,9 +2180,8 @@ const SceneEngine = (() => {
   }
 
   function drawMountains(groundY) {
-    // Distant Alborz-style mountain silhouette behind the forest
     const isNight = env.light < 0.4;
-    const snowCap = Math.max(0.35, env.snowAccum);
+    const snowCap = Math.max(0.3, env.snowAccum);
 
     ctx.save();
     ctx.beginPath();
@@ -1940,8 +2202,10 @@ const SceneEngine = (() => {
     ctx.fillStyle = mGrad;
     ctx.fill();
 
-    // Snow peaks
-    ctx.fillStyle = isNight ? `rgba(180,200,225,${snowCap * 0.55})` : `rgba(245,250,255,${snowCap * 0.85})`;
+    ctx.fillStyle = isNight
+      ? `rgba(180,200,225,${snowCap * 0.55})`
+      : `rgba(245,250,255,${snowCap * 0.85})`;
+
     ctx.beginPath();
     ctx.moveTo(W * 0.16, groundY - 108);
     ctx.lineTo(W * 0.11, groundY - 90);
@@ -1963,115 +2227,7 @@ const SceneEngine = (() => {
     ctx.restore();
   }
 
-  function drawPineTree(x, baseY, scale, sway) {
-    const isNight = env.light < 0.4;
-    const snow = env.snowAccum;
-
-    ctx.save();
-    ctx.translate(x, baseY);
-
-    // Trunk
-    ctx.fillStyle = isNight ? "#1a130e" : "#3b281c";
-    ctx.fillRect(-3.5 * scale, -18 * scale, 7 * scale, 18 * scale);
-
-    // Layered evergreen boughs
-    const tiers = 4;
-    for (let t = 0; t < tiers; t++) {
-      const tierY = -16 * scale - t * (16 * scale);
-      const tierW = (26 - t * 4.5) * scale;
-      const tierH = (24 - t * 2) * scale;
-      const tierSway = sway * (t + 1) * 1.4;
-
-      // Dark forest green foliage
-      ctx.fillStyle = isNight
-        ? (t % 2 === 0 ? "#0f241d" : "#142e25")
-        : (t % 2 === 0 ? "#1e4d38" : "#265e45");
-
-      ctx.beginPath();
-      ctx.moveTo(tierSway, tierY - tierH);
-      ctx.lineTo(-tierW + tierSway * 0.5, tierY);
-      ctx.lineTo(tierW + tierSway * 0.5, tierY);
-      ctx.closePath();
-      ctx.fill();
-
-      // Snow resting on pine branches
-      if (snow > 0.08) {
-        ctx.fillStyle = isNight ? `rgba(195,212,232,${snow * 0.75})` : `rgba(248,252,255,${snow * 0.95})`;
-        ctx.beginPath();
-        ctx.moveTo(tierSway, tierY - tierH);
-        ctx.lineTo(-tierW * 0.62 + tierSway * 0.6, tierY - tierH * 0.38);
-        ctx.lineTo(-tierW * 0.25 + tierSway * 0.6, tierY - tierH * 0.46);
-        ctx.lineTo(0 + tierSway * 0.6, tierY - tierH * 0.35);
-        ctx.lineTo(tierW * 0.3 + tierSway * 0.6, tierY - tierH * 0.46);
-        ctx.lineTo(tierW * 0.62 + tierSway * 0.6, tierY - tierH * 0.38);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
-  function drawLushRoundTree(x, baseY, time, sway) {
-    // Realistic Round Broadleaf Tree right beside the cabin
-    const isNight = env.light < 0.4;
-    const snow = env.snowAccum;
-
-    ctx.save();
-    ctx.translate(x, baseY);
-
-    // Gnarled Natural Trunk & Branches
-    ctx.strokeStyle = isNight ? "#1c140f" : "#4a3222";
-    ctx.lineCap = "round";
-    ctx.lineWidth = 11;
-    ctx.beginPath();
-    ctx.moveTo(0, 2);
-    ctx.quadraticCurveTo(-3, -28, sway * 1.5, -56);
-    ctx.stroke();
-
-    // Primary limbs
-    ctx.lineWidth = 5.5;
-    ctx.beginPath();
-    ctx.moveTo(sway * 0.8, -36);
-    ctx.lineTo(-22 + sway * 1.8, -58);
-    ctx.moveTo(sway * 1.1, -42);
-    ctx.lineTo(24 + sway * 1.8, -62);
-    ctx.stroke();
-
-    // Canopy base shadow
-    const canopyCenterY = -74;
-    ctx.fillStyle = isNight ? "#112418" : "#1f472c";
-    ctx.beginPath();
-    ctx.ellipse(sway * 2, canopyCenterY + 5, 48, 38, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Individual realistic leaf clusters rustling in the breeze
-    const paletteDay = ["#2d6a3e", "#3a824d", "#4ca15d"];
-    const paletteNight = ["#13291b", "#183322", "#1e3d29"];
-
-    leafClusters.forEach(leaf => {
-      const rustleX = Math.sin(time * 2.5 + leaf.phase) * (1.2 + Math.abs(sway) * 0.5) + sway * 2.2;
-      const rustleY = Math.cos(time * 2.1 + leaf.phase) * 0.8;
-      const lx = leaf.dx + rustleX;
-      const ly = canopyCenterY + leaf.dy + rustleY;
-
-      ctx.fillStyle = isNight ? paletteNight[leaf.shade] : paletteDay[leaf.shade];
-      ctx.beginPath();
-      ctx.ellipse(lx, ly, leaf.size, leaf.size * 0.78, leaf.phase * 0.3, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Snow dusting on upper leaves
-      if (snow > 0.12 && leaf.dy < -6) {
-        ctx.fillStyle = isNight ? `rgba(195,212,232,${snow * 0.65})` : `rgba(248,252,255,${snow * 0.9})`;
-        ctx.beginPath();
-        ctx.arc(lx, ly - leaf.size * 0.25, leaf.size * 0.65, Math.PI, 0);
-        ctx.fill();
-      }
-    });
-
-    ctx.restore();
-  }
-
-  function drawCabin(x, baseY, time) {
+  function drawCabin(x, baseY, time, windPushX) {
     const isNight = env.light < 0.45;
     const isStorm = env.rainIntensity > 0.4 || env.thunder > 0.3;
     const lightsOn = isNight || isStorm || env.cloudCover > 0.88;
@@ -2084,28 +2240,26 @@ const SceneEngine = (() => {
     ctx.fillStyle = isNight ? "#262220" : "#5e4c44";
     ctx.fillRect(18, -76, 11, 26);
 
-    // Cozy Chimney Smoke (rises when cold, snowy, or at night)
     if (lightsOn || snow > 0.1 || env.light < 0.6) {
       if (Math.random() < 0.14) {
         smokeParticles.push({
           x: x + 23,
           y: baseY - 78,
-          vx: (env.windSpeed * 0.4) + (Math.random() - 0.3) * 6,
-          vy: -14 - Math.random() * 8,
-          r: 3.5,
-          alpha: 0.55
+          vx: windPushX * 22 + (Math.random() - 0.5) * 5,
+          vy: -13 - Math.random() * 7,
+          r: 3.2,
+          alpha: 0.52
         });
       }
     }
 
-    // Main Wooden Log Cabin Body
+    // Cabin Body
     const wallGrad = ctx.createLinearGradient(-44, -44, 44, 0);
     wallGrad.addColorStop(0, isNight ? "#291b12" : "#6e472b");
     wallGrad.addColorStop(1, isNight ? "#1c120c" : "#52331d");
     ctx.fillStyle = wallGrad;
     ctx.fillRect(-44, -44, 88, 44);
 
-    // Horizontal log plank lines
     ctx.strokeStyle = isNight ? "rgba(0,0,0,0.45)" : "rgba(35,18,8,0.35)";
     ctx.lineWidth = 1;
     for (let ly = -36; ly < 0; ly += 8) {
@@ -2115,19 +2269,17 @@ const SceneEngine = (() => {
       ctx.stroke();
     }
 
-    // Wooden Door
+    // Door
     ctx.fillStyle = isNight ? "#170e09" : "#3d2312";
     ctx.fillRect(-8, -28, 16, 28);
-    // Door knob
     ctx.fillStyle = "#e0b354";
     ctx.beginPath();
     ctx.arc(4, -14, 1.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cabin Windows (Warm glowing golden light at night or during storms!)
+    // Glowing Windows at night/storms
     const drawWindow = (wx, wy) => {
       if (lightsOn) {
-        // Warm glow halo
         const glow = ctx.createRadialGradient(wx + 8, wy + 8, 2, wx + 8, wy + 8, 26);
         glow.addColorStop(0, "rgba(255, 210, 105, 0.85)");
         glow.addColorStop(0.5, "rgba(255, 175, 65, 0.25)");
@@ -2136,13 +2288,11 @@ const SceneEngine = (() => {
         ctx.beginPath();
         ctx.arc(wx + 8, wy + 8, 26, 0, Math.PI * 2);
         ctx.fill();
-
         ctx.fillStyle = "#ffd670";
       } else {
         ctx.fillStyle = "#2b3d4f";
       }
       ctx.fillRect(wx, wy, 16, 15);
-      // Window frame cross
       ctx.strokeStyle = isNight ? "#1a100a" : "#3d2312";
       ctx.lineWidth = 1.5;
       ctx.strokeRect(wx, wy, 16, 15);
@@ -2157,7 +2307,7 @@ const SceneEngine = (() => {
     drawWindow(-33, -28);
     drawWindow(17, -28);
 
-    // Pitched Roof
+    // Roof
     ctx.fillStyle = isNight ? "#191c24" : "#3a3f4a";
     ctx.beginPath();
     ctx.moveTo(-52, -42);
@@ -2166,7 +2316,7 @@ const SceneEngine = (() => {
     ctx.closePath();
     ctx.fill();
 
-    // Thick Snow Layer on Cabin Roof when snowy!
+    // Snow on Roof
     if (snow > 0.05) {
       const snowThick = 3 + snow * 6;
       ctx.fillStyle = isNight ? "#c8d6e8" : "#ffffff";
@@ -2196,79 +2346,184 @@ const SceneEngine = (() => {
     ctx.restore();
   }
 
+  function updateVillager(dt, groundY) {
+    const cabinDoorX = 0.75;
+    const isNight = env.light < 0.35;
+    const isStormOrHeavyRain = env.rainIntensity > 0.35 || env.hailIntensity > 0.2 || env.thunder > 0.3;
+    const isSnowingHeavily = env.snowIntensity > 0.55;
+
+    villager.animTime += dt * 4.2;
+    villager.actionTimer -= dt;
+
+    if (isNight || isStormOrHeavyRain || isSnowingHeavily) {
+      if (villager.state !== "inside") {
+        villager.targetX = cabinDoorX;
+        villager.state = "running_home";
+        if (Math.abs(villager.x - cabinDoorX) < 0.015) {
+          villager.x = cabinDoorX;
+          villager.state = "inside";
+        }
+      }
+    } else {
+      if (villager.state === "inside") {
+        if (villager.actionTimer <= 0) {
+          villager.state = "walking";
+          if (env.snowAccum > 0.25 && villager.pathCleared < 0.9) {
+            villager.targetX = 0.65;
+          } else {
+            villager.targetX = 0.54 + Math.random() * 0.14;
+          }
+          villager.actionTimer = 4 + Math.random() * 4;
+        }
+      } else if (villager.state === "walking" || villager.state === "running_home") {
+        const diff = villager.targetX - villager.x;
+        if (Math.abs(diff) > 0.004) {
+          villager.facing = Math.sign(diff);
+        }
+        if (Math.abs(diff) < 0.01) {
+          if (env.snowAccum > 0.25 && villager.pathCleared < 0.95) {
+            villager.state = "shoveling";
+            villager.facing = -1;
+            villager.actionTimer = 5;
+          } else if (env.rainIntensity < 0.15) {
+            villager.state = "gardening";
+            villager.actionTimer = 6;
+          } else {
+            villager.state = "walking";
+            villager.targetX = 0.52 + Math.random() * 0.18;
+          }
+        }
+      } else if (villager.state === "shoveling") {
+        villager.pathCleared = Math.min(1, villager.pathCleared + dt * 0.18);
+        if (Math.random() < 0.25) {
+          splashes.push({
+            x: villager.x * W - 10,
+            y: groundY + 5,
+            vx: -22 - Math.random() * 20,
+            vy: -32 - Math.random() * 20,
+            alpha: 1,
+            isSnow: true
+          });
+        }
+        if (villager.pathCleared >= 0.98 || env.snowAccum < 0.15 || villager.actionTimer <= 0) {
+          villager.state = "walking";
+          villager.targetX = 0.56 + Math.random() * 0.14;
+        }
+      } else if (villager.state === "gardening") {
+        flowers.forEach(f => {
+          if (Math.abs(f.xNorm - villager.x) < 0.08) {
+            f.bloom = Math.min(1.25, f.bloom + dt * 0.25);
+          }
+        });
+        if (villager.actionTimer <= 0) {
+          villager.state = "walking";
+          villager.targetX = 0.5 + Math.random() * 0.2;
+        }
+      }
+    }
+
+    if (villager.state !== "inside") {
+      const speed = villager.state === "running_home" ? 0.09 : 0.04;
+      const diff = villager.targetX - villager.x;
+      if (Math.abs(diff) > 0.005) {
+        villager.x += Math.sign(diff) * Math.min(Math.abs(diff), speed * dt);
+      }
+    }
+  }
+
+  // More natural single human silhouette with head, neck, shoulders, torso, arms & legs
   function drawVillager(groundY) {
     if (villager.state === "inside") return;
 
     const vx = villager.x * W;
-    const vy = groundY + 3;
+    const vy = groundY + 4;
     const isMoving = villager.state === "walking" || villager.state === "running_home";
-    const bob = isMoving ? Math.abs(Math.sin(villager.animTime * 2)) * 2.5 : 0;
-    const legSwing = isMoving ? Math.sin(villager.animTime * 2) * 4 : 0;
+    const step = isMoving ? Math.sin(villager.animTime * 2.2) : 0;
+    const bob = isMoving ? Math.abs(step) * 2.0 : 0;
 
     ctx.save();
     ctx.translate(vx, vy - bob);
+    ctx.scale(villager.facing || 1, 1);
 
-    // Legs
-    ctx.strokeStyle = "#1f2937";
-    ctx.lineWidth = 2.5;
+    // Subtle ground shadow
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
     ctx.beginPath();
-    ctx.moveTo(-2, -8);
-    ctx.lineTo(-2 - legSwing, 0);
-    ctx.moveTo(2, -8);
-    ctx.lineTo(2 + legSwing, 0);
+    ctx.ellipse(0, 0.5, 6.5, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Back leg & front leg
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-1, -9);
+    ctx.lineTo(-1 - step * 4.5, -0.5);
+    ctx.moveTo(1, -9);
+    ctx.lineTo(1 + step * 4.5, -0.5);
     ctx.stroke();
 
-    // Coat / Torso (Red/Warm jacket in winter, Blue/Earth shirt in mild weather)
-    ctx.fillStyle = env.snowAccum > 0.2 ? "#d9534f" : "#3b82f6";
+    // Torso / Jacket
+    ctx.fillStyle = env.snowAccum > 0.2 ? "#c93b3b" : "#3b6ea5";
     ctx.beginPath();
-    ctx.roundRect(-4.5, -18, 9, 11, 2.5);
+    ctx.moveTo(-4, -19);
+    ctx.lineTo(4, -19);
+    ctx.lineTo(3.2, -9);
+    ctx.lineTo(-3.2, -9);
+    ctx.closePath();
     ctx.fill();
 
-    // Head
-    ctx.fillStyle = "#f1c27d";
+    // Arm swing or action
+    ctx.strokeStyle = env.snowAccum > 0.2 ? "#c93b3b" : "#3b6ea5";
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
-    ctx.arc(0, -22, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Winter Beanie Hat if cold/snowy
-    if (env.snowAccum > 0.2) {
-      ctx.fillStyle = "#f59e0b";
+    if (villager.state === "shoveling") {
+      const shovelSwing = Math.sin(villager.animTime * 2.4) * 0.45;
+      ctx.moveTo(1, -17);
+      ctx.lineTo(5 + shovelSwing * 5, -12);
+      ctx.stroke();
+      // Shovel shaft & blade
+      ctx.strokeStyle = "#8d6e63";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, -23.2, 3.7, Math.PI, 0);
-      ctx.fill();
+      ctx.moveTo(3, -10);
+      ctx.lineTo(11 + shovelSwing * 7, -1);
+      ctx.stroke();
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(9 + shovelSwing * 7, -2, 5, 3.5);
+    } else if (villager.state === "gardening") {
+      ctx.moveTo(1, -17);
+      ctx.lineTo(5, -12 + Math.sin(villager.animTime * 2) * 1.5);
+      ctx.stroke();
+    } else {
+      ctx.moveTo(0, -17);
+      ctx.lineTo(step * 3.5, -11);
+      ctx.stroke();
     }
 
-    // Tool Animation (Shovel or Watering Can / Gardening)
-    if (villager.state === "shoveling") {
-      const digAngle = Math.sin(villager.animTime * 2.2) * 0.45;
-      ctx.save();
-      ctx.translate(-3, -13);
-      ctx.rotate(digAngle);
-      ctx.strokeStyle = "#8d6e63";
-      ctx.lineWidth = 1.8;
+    // Neck & Head
+    ctx.fillStyle = "#eab682";
+    ctx.fillRect(-1.2, -21, 2.4, 2.5);
+    ctx.beginPath();
+    ctx.arc(0.5, -24, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hat if cold
+    if (env.snowAccum > 0.2 || env.temp < 10) {
+      ctx.fillStyle = "#d99b38";
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-10, 11);
-      ctx.stroke();
-      // Shovel blade
-      ctx.fillStyle = "#94a3b8";
-      ctx.fillRect(-14, 9, 6, 4);
-      ctx.restore();
-    } else if (villager.state === "gardening") {
-      const bend = Math.sin(villager.animTime * 1.5) * 2;
-      ctx.fillStyle = "#10b981";
-      ctx.fillRect(-8, -11 + bend, 5, 4);
+      ctx.arc(0.5, -25, 3.5, Math.PI, 0);
+      ctx.fill();
     }
 
     ctx.restore();
   }
 
-  function drawGroundAndReactions(groundY, time) {
+  function drawGroundAndReactions(groundY, time, windPushX) {
     const isNight = env.light < 0.4;
     const snow = env.snowAccum;
     const puddle = env.puddleLevel;
 
-    // 1. Lush Meadow Grass Base
+    // 1. Meadow Grass Base
     const grassGrad = ctx.createLinearGradient(0, groundY - 4, 0, H);
     if (isNight) {
       grassGrad.addColorStop(0, "#14291d");
@@ -2289,7 +2544,7 @@ const SceneEngine = (() => {
     ctx.closePath();
     ctx.fill();
 
-    // 2. Snow Blanket covering the meadow when snowy
+    // 2. Snow Blanket
     if (snow > 0.03) {
       ctx.fillStyle = isNight
         ? `rgba(195, 212, 232, ${snow * 0.85})`
@@ -2303,57 +2558,54 @@ const SceneEngine = (() => {
       ctx.closePath();
       ctx.fill();
 
-      // Shoveled Path in front of the cabin!
       if (villager.pathCleared > 0.05) {
         ctx.fillStyle = isNight ? "#262320" : "#6e5d4f";
         ctx.beginPath();
-        ctx.ellipse(W * (0.75 - villager.pathCleared * 0.07), groundY + 9, 45 * villager.pathCleared, 4.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(W * (0.75 - villager.pathCleared * 0.07), groundY + 10, 44 * villager.pathCleared, 4.2, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // 3. Textured Grass Blades along the horizon
+    // 3. Grass blades leaning with wind direction
     if (snow < 0.75) {
       ctx.strokeStyle = isNight ? "#1d3b2a" : "#56ab5d";
-      ctx.lineWidth = 1.4;
-      const sway = Math.sin(time * 2) * (env.windSpeed * 0.12);
-      for (let gx = 8; gx < W; gx += 11) {
+      ctx.lineWidth = 1.3;
+      const bladeLean = windPushX * 5 + Math.sin(time * 2.5) * 1.5;
+      for (let gx = 8; gx < W; gx += 12) {
         ctx.beginPath();
         ctx.moveTo(gx, groundY + 2);
-        ctx.lineTo(gx + sway, groundY - 4 - (gx % 3));
+        ctx.lineTo(gx + bladeLean, groundY - 3.5 - (gx % 3));
         ctx.stroke();
       }
     }
 
-    // 4. Blooming Garden Flowers (visible when snow is low)
+    // 4. Flowers
     if (snow < 0.25) {
       flowers.forEach(f => {
         const fx = f.xNorm * W;
         const fy = groundY + f.yOffset;
-        const sway = Math.sin(time * 2.2 + f.swayPhase) * 1.5;
+        const sway = windPushX * 2.2 + Math.sin(time * 2.2 + f.swayPhase) * 1.2;
 
-        // Stem
         ctx.strokeStyle = isNight ? "#1a3824" : "#3a8c45";
-        ctx.lineWidth = 1.3;
+        ctx.lineWidth = 1.25;
         ctx.beginPath();
         ctx.moveTo(fx, fy + 4);
         ctx.lineTo(fx + sway, fy - 4 * f.bloom);
         ctx.stroke();
 
-        // Petals
         ctx.fillStyle = f.color;
         ctx.beginPath();
-        ctx.arc(fx + sway, fy - 4 * f.bloom, 2.5 * f.bloom, 0, Math.PI * 2);
+        ctx.arc(fx + sway, fy - 4 * f.bloom, 2.3 * f.bloom, 0, Math.PI * 2);
         ctx.fill();
       });
     }
 
-    // 5. Realistic Reflective Rain Puddles on the Grass
+    // 5. Rain Puddles
     if (puddle > 0.08 && snow < 0.2) {
       const puddlePositions = [
-        { x: W * 0.44, y: groundY + 11, rx: 34 * puddle, ry: 4.5 * puddle },
-        { x: W * 0.58, y: groundY + 15, rx: 46 * puddle, ry: 5.5 * puddle },
-        { x: W * 0.86, y: groundY + 12, rx: 28 * puddle, ry: 4.0 * puddle }
+        { x: W * 0.45, y: groundY + 11, rx: 32 * puddle, ry: 4.2 * puddle },
+        { x: W * 0.57, y: groundY + 15, rx: 42 * puddle, ry: 5.0 * puddle },
+        { x: W * 0.87, y: groundY + 12, rx: 28 * puddle, ry: 3.8 * puddle }
       ];
 
       puddlePositions.forEach(p => {
@@ -2370,10 +2622,35 @@ const SceneEngine = (() => {
     }
   }
 
-  function updateAndDrawPrecipitation(dt, groundY) {
-    const windDrift = (env.windSpeed * 0.012);
+  function drawForestFog(dt, time, windPushX) {
+    if (env.fog < 0.04) return;
+    const isNight = env.light < 0.4;
+    const dirSign = Math.abs(windPushX) < 0.08 ? 1 : Math.sign(windPushX);
 
-    // 1. RAIN & PUDDLE SPLASH RIPPLES
+    ctx.save();
+    fogWisps.forEach(fw => {
+      fw.x += (dirSign * (0.012 + Math.abs(windPushX) * 0.018)) * dt;
+      if (fw.x > 1.25) fw.x = -0.25;
+      if (fw.x < -0.25) fw.x = 1.25;
+
+      const fx = fw.x * W;
+      const fy = fw.y * H + Math.sin(time * 0.8 + fw.phase) * 3;
+      const grad = ctx.createRadialGradient(fx, fy, 4, fx, fy, fw.rx);
+      const baseColor = isNight ? "175, 195, 215" : "232, 238, 245";
+      grad.addColorStop(0, `rgba(${baseColor}, ${env.fog * 0.36})`);
+      grad.addColorStop(1, `rgba(${baseColor}, 0)`);
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, fw.rx, fw.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function updateAndDrawPrecipitation(dt, windPushX, groundY) {
+    const windDrift = windPushX * 0.22;
+
     if (env.rainIntensity > 0.02) {
       const activeDrops = Math.floor(raindrops.length * env.rainIntensity);
       ctx.strokeStyle = env.light < 0.4 ? "rgba(175,210,245,0.55)" : "rgba(215,235,255,0.72)";
@@ -2382,7 +2659,7 @@ const SceneEngine = (() => {
       for (let i = 0; i < activeDrops; i++) {
         const d = raindrops[i];
         d.y += d.speed * dt * 1.45;
-        d.x -= windDrift * dt;
+        d.x += windDrift * dt;
 
         if (d.x < 0) d.x += 1;
         if (d.x > 1) d.x -= 1;
@@ -2390,7 +2667,6 @@ const SceneEngine = (() => {
         const rx = d.x * W;
         const ry = d.y * H;
 
-        // Hit ground or puddles -> create splash & expanding ripple!
         if (ry >= groundY + 6) {
           if (Math.random() < 0.35) {
             splashes.push({
@@ -2407,13 +2683,12 @@ const SceneEngine = (() => {
         } else {
           ctx.beginPath();
           ctx.moveTo(rx, ry);
-          ctx.lineTo(rx - windDrift * 18, ry + d.len);
+          ctx.lineTo(rx + windDrift * 18, ry + d.len);
           ctx.stroke();
         }
       }
     }
 
-    // 2. SNOWFLAKES
     if (env.snowIntensity > 0.02) {
       const activeFlakes = Math.floor(snowflakes.length * env.snowIntensity);
       ctx.fillStyle = "rgba(255,255,255,0.9)";
@@ -2421,7 +2696,7 @@ const SceneEngine = (() => {
         const s = snowflakes[i];
         s.drift += dt * 2;
         s.y += s.speed * dt;
-        s.x += (Math.sin(s.drift) * 0.02 - windDrift * 0.35) * dt;
+        s.x += (Math.sin(s.drift) * 0.02 + windDrift * 0.35) * dt;
 
         if (s.x < 0) s.x += 1;
         if (s.x > 1) s.x -= 1;
@@ -2436,14 +2711,13 @@ const SceneEngine = (() => {
       }
     }
 
-    // 3. HAILSTONES (Bouncing Ice Pellets!)
     if (env.hailIntensity > 0.02) {
       const activeHail = Math.floor(hailstones.length * env.hailIntensity);
       for (let i = 0; i < activeHail; i++) {
         const h = hailstones[i];
         if (!h.bounced) {
           h.y += h.speed * dt * 1.5;
-          h.x -= windDrift * 0.8 * dt;
+          h.x += windDrift * 0.8 * dt;
           if (h.y * H >= groundY + 6) {
             h.bounced = true;
             h.vy = -0.35 - Math.random() * 0.25;
@@ -2453,7 +2727,7 @@ const SceneEngine = (() => {
         } else {
           h.y += h.vy * dt;
           h.x += h.vx * dt;
-          h.vy += 1.8 * dt; // Gravity
+          h.vy += 1.8 * dt;
           if (h.y * H >= groundY + 12) {
             h.bounced = false;
             h.y = -0.05;
@@ -2468,7 +2742,6 @@ const SceneEngine = (() => {
       }
     }
 
-    // 4. SPLASHES, RIPPLES & CHIMNEY SMOKE
     for (let i = splashes.length - 1; i >= 0; i--) {
       const sp = splashes[i];
       if (sp.isRipple) {
@@ -2491,7 +2764,6 @@ const SceneEngine = (() => {
         ctx.arc(sp.x, sp.y, 2.2, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        // Water droplet crown splash
         sp.r += dt * 14;
         sp.alpha -= dt * 2.5;
         if (sp.alpha <= 0) { splashes.splice(i, 1); continue; }
@@ -2549,15 +2821,15 @@ const SceneEngine = (() => {
     }
   }
 
-  function drawBirdsAndDust(dt, time) {
-    // Birds flying in clear daytime weather
-    if (env.light > 0.6 && env.rainIntensity < 0.1 && env.snowIntensity < 0.1) {
+  function drawBirdsAndDust(dt, time, windPushX) {
+    if (env.light > 0.6 && env.rainIntensity < 0.1 && env.snowIntensity < 0.1 && env.fog < 0.3) {
       ctx.strokeStyle = "rgba(30, 41, 59, 0.65)";
       ctx.lineWidth = 1.4;
       birds.forEach(b => {
-        b.x += b.speed * dt;
+        b.x += (b.speed + windPushX * 0.015) * dt;
         b.wingPhase += dt * 9;
         if (b.x > 1.1) b.x = -0.1;
+        if (b.x < -0.1) b.x = 1.1;
         const bx = b.x * W;
         const by = b.y * H + Math.sin(time + b.wingPhase * 0.2) * 4;
         const wingY = Math.sin(b.wingPhase) * 4;
@@ -2569,7 +2841,6 @@ const SceneEngine = (() => {
       });
     }
 
-    // Tehran Dust / Haze Overlay when AQI is elevated
     if (env.dust > 0.05) {
       ctx.fillStyle = `rgba(194, 154, 102, ${env.dust * 0.34})`;
       ctx.fillRect(0, 0, W, H);
@@ -2581,22 +2852,38 @@ const SceneEngine = (() => {
     lastTime = now;
     const time = now / 1000;
 
-    // Smoothly interpolate weather parameters
     const lerp = (a, b, t) => a + (b - a) * Math.min(1, t);
     env.cloudCover = lerp(env.cloudCover, env.targetCloudCover, dt * 1.5);
     env.rainIntensity = lerp(env.rainIntensity, env.targetRainIntensity, dt * 2);
     env.snowIntensity = lerp(env.snowIntensity, env.targetSnowIntensity, dt * 2);
     env.hailIntensity = lerp(env.hailIntensity, env.targetHailIntensity, dt * 2.5);
     env.thunder = lerp(env.thunder, env.targetThunder, dt * 2);
+    env.fog = lerp(env.fog, env.targetFog, dt * 1.4);
     env.light = lerp(env.light, env.targetLight, dt * 1.5);
     env.dust = lerp(env.dust, env.targetDust, dt * 1.2);
 
-    // Accumulate or melt snow & puddles dynamically!
-    if (env.snowIntensity > 0.1) {
-      env.snowAccum = Math.min(1, env.snowAccum + env.snowIntensity * dt * 0.12);
+    // Temperature & Seasonal Foliage Dynamics:
+    // - Temp > 15°C: lush green leaves (autumnMix -> 0, foliageRatio -> 1)
+    // - Temp <= 10°C: autumn red/crimson leaves (autumnMix -> 1)
+    // - Temp <= 7°C or heavy snow: leaves shed down to bare branches (foliageRatio -> 0)
+    const targetAutumn = env.temp <= 10 ? 1.0 : (env.temp >= 15 ? 0.0 : (15 - env.temp) / 5);
+    let targetFoliage = 1.0;
+    if (env.temp <= 7 || env.snowIntensity > 0.45) {
+      targetFoliage = 0.0;
+    } else if (env.temp <= 10) {
+      // Smoothly shed leaves between 10°C and 7°C
+      targetFoliage = Math.max(0, (env.temp - 7) / 3);
+    }
+
+    env.autumnMix = lerp(env.autumnMix, targetAutumn, dt * 0.9);
+    env.foliageRatio = lerp(env.foliageRatio, targetFoliage, dt * 0.65);
+
+    if (env.snowIntensity > 0.1 || env.temp <= -2) {
+      const snowRate = env.snowIntensity > 0.1 ? env.snowIntensity * 0.12 : 0.02;
+      env.snowAccum = Math.min(1, env.snowAccum + snowRate * dt);
       env.puddleLevel = Math.max(0, env.puddleLevel - dt * 0.08);
     } else {
-      env.snowAccum = Math.max(0, env.snowAccum - dt * 0.04);
+      env.snowAccum = Math.max(0, env.snowAccum - dt * 0.045);
       if (env.snowAccum === 0) villager.pathCleared = 0;
     }
 
@@ -2612,35 +2899,39 @@ const SceneEngine = (() => {
     ctx.clearRect(0, 0, W, H);
 
     const groundY = H - 24;
-    const windFactor = 0.6 + (env.windSpeed / 22);
-    const treeSway = Math.sin(time * 2.2) * (0.6 + env.windSpeed * 0.08) + (env.windSpeed * 0.05);
+    const windPushX = getWindPushX();
 
-    // Render Scene Layers Back-to-Front
+    // Render Back-to-Front
     drawMountains(groundY);
-    drawVolumetricClouds(dt, windFactor);
-    drawBirdsAndDust(dt, time);
+    drawVolumetricClouds(dt, windPushX);
+    drawBirdsAndDust(dt, time, windPushX);
 
-    // Forest Pine Trees surrounding the cabin
-    drawPineTree(W * 0.56, groundY + 1, 0.72, treeSway * 0.8);
-    drawPineTree(W * 0.63, groundY + 2, 0.88, treeSway * 0.9);
-    drawPineTree(W * 0.87, groundY + 2, 0.95, treeSway);
-    drawPineTree(W * 0.94, groundY + 3, 0.78, treeSway * 0.85);
+    // Dense Pine Forest around & behind the cabin
+    pines.forEach(p => {
+      drawPineTree(p.xNorm * W, groundY + p.yOff, p.scale, windPushX, time, p.phase);
+    });
 
-    // Cozy Forest Cabin
-    drawCabin(W * 0.75, groundY + 3, time);
+    // Forest Mist behind & among trees
+    drawForestFog(dt, time, windPushX);
 
-    // Lush Round Broadleaf Tree right next to the cabin
-    drawLushRoundTree(W * 0.825, groundY + 4, time, treeSway);
+    // Cozy Cabin
+    drawCabin(W * 0.75, groundY + 3, time, windPushX);
 
-    // Meadow Grass, Snow Blanket, Flowers & Reflective Puddles
-    drawGroundAndReactions(groundY, time);
+    // Deciduous Trees (Maple beside cabin + Chinar & Maple in lower yard)
+    deciduousTrees.forEach(tree => {
+      drawDeciduousTree(tree, time, windPushX);
+    });
 
-    // Autonomous Villager reacting to weather & time of day
+    // Ground, Snow, Flowers & Puddles
+    drawGroundAndReactions(groundY, time, windPushX);
+
+    // Single Villager reacting to weather & time
     updateVillager(dt, groundY);
     drawVillager(groundY);
 
-    // Precipitation, Hail, Splashes & Lightning
-    updateAndDrawPrecipitation(dt, groundY);
+    // Airborne leaves, precipitation & lightning
+    updateAndDrawFallingLeaves(dt, time, windPushX, groundY);
+    updateAndDrawPrecipitation(dt, windPushX, groundY);
     drawLightningBolts(dt);
 
     requestAnimationFrame(loop);
@@ -2661,8 +2952,11 @@ function makeParticles(){
 function updateScene(code,isDay){
   const scene=$("#weatherScene");
   const weather=getWeather(code);
-  const windSpeed = state.weather?.current?.wind_speed_10m || 10;
-  const aqi = state.airQuality || 40;
+  const current=state.weather?.current;
+  const windSpeed=current?.wind_speed_10m ?? 12;
+  const windDirDeg=current?.wind_direction_10m ?? 270;
+  const temp=current?.temperature_2m ?? 18;
+  const aqi=state.airQuality ?? 40;
 
   scene.className="weather-scene "+weather[2];
 
@@ -2672,7 +2966,7 @@ function updateScene(code,isDay){
   if(code>=95) scene.classList.add("storm");
   if(!isDay) scene.classList.add("night");
 
-  SceneEngine.setWeather(code, isDay, windSpeed, aqi);
+  SceneEngine.setWeather(code, isDay, windSpeed, windDirDeg, temp, aqi);
 }
 
 /* =====================================================
