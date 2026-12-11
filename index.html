@@ -726,6 +726,177 @@ button:focus-visible,input:focus-visible{
     scroll-behavior:auto!important;
   }
 }
+
+
+/* =====================================================
+   SINA WEATHER — MINIMAL BRAND INTRO
+   Additive entrance animation; existing dashboard styles
+   and application logic remain unchanged.
+===================================================== */
+
+.loading-overlay{
+  overflow:hidden;
+  isolation:isolate;
+  background:
+    radial-gradient(ellipse at 50% 42%,rgba(217,164,93,.105),transparent 34%),
+    radial-gradient(ellipse at 50% 100%,rgba(101,184,236,.045),transparent 45%),
+    #101113;
+}
+
+.loading-overlay:before{
+  content:"";
+  position:absolute;
+  width:min(560px,90vw);
+  aspect-ratio:1;
+  border:1px solid rgba(255,255,255,.035);
+  border-radius:50%;
+  box-shadow:
+    0 0 0 44px rgba(255,255,255,.012),
+    0 0 0 88px rgba(255,255,255,.009);
+  animation:introHalo 2.8s ease-out both;
+  pointer-events:none;
+}
+
+.brand-intro{
+  position:relative;
+  z-index:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:17px;
+  animation:brandEnter 1.05s cubic-bezier(.2,.75,.25,1) both;
+}
+
+.brand-mark{
+  position:relative;
+  width:76px;
+  height:76px;
+  display:grid;
+  place-items:center;
+  border:1px solid rgba(217,164,93,.38);
+  border-radius:25px;
+  background:
+    linear-gradient(145deg,rgba(255,255,255,.105),rgba(255,255,255,.018)),
+    rgba(31,32,34,.76);
+  box-shadow:
+    0 18px 55px rgba(0,0,0,.38),
+    inset 0 1px 0 rgba(255,255,255,.13),
+    0 0 38px rgba(217,164,93,.10);
+  transform:rotate(-8deg);
+  overflow:hidden;
+}
+
+.brand-mark:before{
+  content:"";
+  position:absolute;
+  inset:-60% auto -60% -45%;
+  width:42%;
+  transform:rotate(28deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);
+  animation:brandShine 2.8s ease-in-out .65s infinite;
+}
+
+.brand-mark:after{
+  content:"";
+  position:absolute;
+  inset:7px;
+  border:1px solid rgba(255,255,255,.075);
+  border-radius:19px;
+}
+
+.brand-mark span{
+  position:relative;
+  z-index:1;
+  color:#e4b777;
+  font-size:37px;
+  line-height:1;
+  font-weight:800;
+  letter-spacing:-4px;
+  transform:rotate(8deg) translateX(-2px);
+  text-shadow:0 2px 22px rgba(217,164,93,.25);
+}
+
+.brand-wordmark{
+  color:#f4f1eb;
+  font-size:clamp(17px,3vw,21px);
+  font-weight:700;
+  letter-spacing:.31em;
+  padding-left:.31em;
+  text-align:center;
+}
+
+.brand-subtitle{
+  margin-top:-9px;
+  color:rgba(220,220,220,.48);
+  font-size:9px;
+  font-weight:500;
+  letter-spacing:.25em;
+  padding-left:.25em;
+  text-align:center;
+}
+
+.brand-loader{
+  width:112px;
+  height:2px;
+  margin-top:7px;
+  overflow:hidden;
+  border-radius:10px;
+  background:rgba(255,255,255,.09);
+}
+
+.brand-loader span{
+  display:block;
+  width:38%;
+  height:100%;
+  border-radius:10px;
+  background:linear-gradient(90deg,#9c7044,#e6bd83,#fff0d2);
+  box-shadow:0 0 12px rgba(217,164,93,.45);
+  animation:brandProgress 1.65s cubic-bezier(.45,0,.55,1) infinite;
+}
+
+.loading-overlay.hidden .brand-intro{
+  animation:brandExit .48s ease forwards;
+}
+
+.loading-overlay.hidden .brand-loader{
+  opacity:0;
+  transition:opacity .2s ease;
+}
+
+@keyframes brandEnter{
+  0%{opacity:0;transform:translateY(19px) scale(.92);filter:blur(7px)}
+  65%{opacity:1;filter:blur(0)}
+  100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+}
+
+@keyframes brandExit{
+  to{opacity:0;transform:translateY(-12px) scale(.97);filter:blur(4px)}
+}
+
+@keyframes brandShine{
+  0%,25%{left:-55%}
+  70%,100%{left:125%}
+}
+
+@keyframes brandProgress{
+  0%{transform:translateX(-115%)}
+  100%{transform:translateX(300%)}
+}
+
+@keyframes introHalo{
+  0%{opacity:0;transform:scale(.78)}
+  45%{opacity:1}
+  100%{opacity:.55;transform:scale(1)}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .brand-intro,.brand-mark:before,.brand-loader span,
+  .loading-overlay:before{
+    animation:none!important;
+  }
+  .brand-intro{opacity:1;transform:none;filter:none}
+}
+
 </style>
 </head>
 
